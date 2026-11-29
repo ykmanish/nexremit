@@ -11,7 +11,6 @@ import { useShellAction } from "@/components/app-shell";
 import { Modal, Reveal, Segmented } from "@/components/motion";
 import { LimitMeter } from "@/components/charts";
 import { Combobox } from "@/components/combobox";
-import { ReportExport } from "@/components/report-dialog";
 
 const PLATFORMS = ["Wise", "Skrill", "Revolut", "Niyo Global", "BookMyForex", "Western Union", "HDFC Bank", "ICICI Bank"];
 
@@ -229,7 +228,7 @@ function AccountCard({ account, onEdit, index }) {
   );
 }
 
-export function AccountsView({ accounts, fy, rows, today }) {
+export function AccountsView({ accounts, fy }) {
   const [modal, setModal] = useState({ open: false, account: null, n: 0 });
   const holders = [...new Set(accounts.map((a) => a.holder_name))];
   const groups = holders.map((h) => {
@@ -334,7 +333,6 @@ export function AccountsView({ accounts, fy, rows, today }) {
       >
         <AccountForm key={modal.n} account={modal.account} holders={holders} onDone={close} />
       </Modal>
-      <ReportExport rows={rows} accounts={accounts} today={today} defaults={{ type: "accounts", preset: "fy" }} />
     </div>
   );
 }

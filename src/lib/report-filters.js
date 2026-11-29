@@ -6,6 +6,7 @@ export const REPORT_TYPES = [
   { value: "transactions", label: "Transactions", description: "Every record with its numbers and status" },
   { value: "analysis", label: "Profit analysis", description: "Profit by month and account, plus TDS" },
   { value: "accounts", label: "Accounts", description: "Each person's platforms and ₹10L limits" },
+  { value: "projection", label: "Projection", description: "Next week and month from your recent pace" },
 ];
 
 export const RANGE_PRESETS = [

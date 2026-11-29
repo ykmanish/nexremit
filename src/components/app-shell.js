@@ -8,7 +8,7 @@ import { AnimatePresence, motion } from "motion/react";
 import {
   ArrowLeftRight,
   ChartPie,
-  FileDown,
+  FileChartColumn,
   CornerDownLeft,
   FilePlus2,
   Hourglass,
@@ -28,8 +28,7 @@ import { cn } from "@/components/ui";
 
 /**
  * Every page in the app. `title`/`subtitle` head the navbar, `short` is the
- * title on phones, `cta` is the primary action shown at the navbar's right, and
- * `report` is the PDF report the page's Export button opens with.
+ * title on phones, and `cta` is the primary action shown at the navbar's right.
  */
 export const NAV = [
   {
@@ -38,7 +37,6 @@ export const NAV = [
     icon: LayoutDashboard,
     subtitle: "Your remittances at a glance",
     tagline: "here's your remit desk",
-    report: "overview",
     cta: { label: "New record", href: "/records/new" },
   },
   {
@@ -56,7 +54,6 @@ export const NAV = [
     icon: ArrowLeftRight,
     subtitle: "Every remittance, from INR out to INR back",
     tagline: "from INR out to INR back",
-    report: "transactions",
     cta: { label: "New record", href: "/records/new" },
   },
   {
@@ -67,7 +64,6 @@ export const NAV = [
     icon: ChartPie,
     subtitle: "What you made, where the spread came from, and the TDS paid",
     tagline: "spread, profit and TDS",
-    report: "analysis",
     cta: { label: "New record", href: "/records/new" },
   },
   {
@@ -78,8 +74,14 @@ export const NAV = [
     icon: Landmark,
     subtitle: "People, platforms and their ₹10 lakh free limits",
     tagline: "and their ₹10 lakh free limits",
-    report: "accounts",
     cta: { label: "Add account", action: "add-account" },
+  },
+  {
+    href: "/reports",
+    label: "Reports",
+    icon: FileChartColumn,
+    subtitle: "PDF exports and next week's or month's projection",
+    tagline: "exports and what's coming next",
   },
 ];
 
@@ -398,22 +400,6 @@ function PageAction({ cta, registry }) {
   );
 }
 
-/** Opens the page's PDF export dialog (the page registers "export-report"). */
-function ExportAction({ page, registry }) {
-  if (!page?.report) return null;
-  return (
-    <button
-      type="button"
-      onClick={() => registry.current.get("export-report")?.()}
-      title="Export PDF report"
-      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-surface-3 text-[14px] text-ink transition-colors hover:bg-line-strong max-xl:w-10 xl:px-4"
-    >
-      <FileDown size={17} strokeWidth={1.8} />
-      <span className="max-xl:sr-only">Export PDF</span>
-    </button>
-  );
-}
-
 export function AppShell({ children, workspace, sidebarUser, bell, user, greeting }) {
   const pathname = usePathname();
   const mod = useModKey();
@@ -492,7 +478,6 @@ export function AppShell({ children, workspace, sidebarUser, bell, user, greetin
                 </button>
                 <ThemeToggle className={cn(iconButton, "hidden rounded-full border-0 lg:grid")} />
                 {bell}
-                <ExportAction page={page} registry={registry} />
                 <PageAction cta={page?.cta} registry={registry} />
                 {user}
               </div>

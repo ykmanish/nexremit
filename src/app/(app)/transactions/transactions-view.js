@@ -11,7 +11,6 @@ import { Button, ButtonLink, Card, EmptyState, StatStrip, StatusBadge, buttonCla
 import { Segmented } from "@/components/motion";
 import { Select } from "@/components/select";
 import { CloseMenu, RecordDialogs, useRecordDialogs } from "@/components/records";
-import { ReportExport } from "@/components/report-dialog";
 
 const STATUS = [
   { value: "all", label: "All" },
@@ -310,18 +309,6 @@ export function TransactionsView({ rows, accounts, today }) {
       </Card>
 
       <RecordDialogs dialogs={dialogs} rows={rows} today={today} />
-      <ReportExport
-        rows={rows}
-        accounts={accounts}
-        today={today}
-        defaults={{
-          type: "transactions",
-          status,
-          q: query.trim(),
-          account: account === "all" ? null : Number(account),
-          holder: accounts.find((a) => String(a.id) === account)?.holder_name,
-        }}
-      />
     </div>
   );
 }

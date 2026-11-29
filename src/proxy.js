@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
 const SESSION_COOKIE = "nx_session";
-const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts"];
+const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts", "/reports"];
 const AUTH_PAGES = ["/login", "/signup"];
 
 async function hasValidSession(request) {

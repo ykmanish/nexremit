@@ -25,7 +25,6 @@ import { CompositionDonut, LimitMeter } from "@/components/charts";
 import { RecordDialogs, useRecordDialogs } from "@/components/records";
 import { KebabMenu, ProfitColumns } from "./profit-columns";
 import { WeeklyAnalysis } from "./weekly-analysis";
-import { ReportExport, presetFromPeriod } from "@/components/report-dialog";
 
 /* ───────── Performance over time: four stats in one strip ───────── */
 
@@ -250,17 +249,6 @@ export function DashboardView({ rows, accounts, today, fy }) {
       </Stagger>
 
       <RecordDialogs dialogs={dialogs} rows={rows} today={today} />
-      <ReportExport
-        rows={rows}
-        accounts={accounts}
-        today={today}
-        defaults={{
-          type: "overview",
-          preset: presetFromPeriod(period),
-          account: account === "all" ? null : Number(account),
-          holder: accounts.find((a) => String(a.id) === account)?.holder_name,
-        }}
-      />
     </>
   );
 }

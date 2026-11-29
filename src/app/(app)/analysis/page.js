@@ -6,8 +6,8 @@ import { AnalysisView } from "./analysis-view";
 export const metadata = { title: "Profit analysis" };
 
 async function Content() {
-  const { transactions, accounts, today } = await getWorkspace();
-  return <AnalysisView rows={transactions} accounts={accounts} today={today} />;
+  const { transactions, today } = await getWorkspace();
+  return <AnalysisView rows={transactions} today={today} />;
 }
 
 export default function AnalysisPage() {

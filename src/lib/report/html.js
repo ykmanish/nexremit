@@ -2,8 +2,9 @@ import "server-only";
 import fs from "node:fs";
 import path from "node:path";
 import { byAccount, monthly, tdsByFy, totals } from "@/lib/stats";
-import { date, dateLong, eur, inr, inrCompact, initials, number, pct, signedInr } from "@/lib/format";
+import { date, dateLong, dateShort, eur, inr, inrCompact, initials, number, pct, signedInr } from "@/lib/format";
 import { REPORT_STATUSES, REPORT_TYPES, filterAccounts, filterRows } from "@/lib/report-filters";
+import { project } from "@/lib/projection";
 
 /*
  * Builds the HTML for a PDF report. Layout follows the "attendance adjustments"
@@ -136,6 +137,18 @@ tfoot td { background: #f4f4f4 !important; border-bottom: none; padding: 8px; }
 .note { margin-top: 18px; display: flex; gap: 9px; align-items: flex-start; background: #f2f2f2; border-radius: 12px; padding: 12px 14px; color: #555; font-size: 9.6px; line-height: 1.55; break-inside: avoid; }
 .note svg { flex-shrink: 0; margin-top: 2px; color: var(--mute); }
 .person .avatar { width: 24px; height: 24px; font-size: 9.5px; }
+.cols2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; break-inside: avoid; }
+.panel { background: #fafafa; border-radius: 12px; padding: 14px; }
+.panel .k2 { color: var(--mute); font-size: 9.5px; }
+.panel .big { font-size: 24px; letter-spacing: -0.02em; margin-top: 3px; }
+.panel .range { color: var(--mute); font-size: 9px; margin-top: 3px; }
+.panel .tiles { margin-top: 10px; flex-wrap: wrap; gap: 6px; }
+.panel .tiles .stat { flex: 1 1 calc(50% - 6px); padding: 8px 10px; }
+.panel .tiles .stat b { font-size: 14px; }
+tr.proj td { background: var(--lime-bg) !important; }
+.insight { margin-top: 8px; border-radius: 12px; padding: 10px 14px; font-size: 9.8px; line-height: 1.5; break-inside: avoid; }
+.insight.amber { background: var(--amber-bg); color: var(--amber); }
+.insight.lime { background: var(--lime-bg); color: var(--lime-ink); }
 .empty { margin-top: 10px; padding: 22px; text-align: center; color: var(--mute); background: #fafafa; border-radius: 12px; }
 `;
 
@@ -161,7 +174,8 @@ const STATUS_PILL = {
 const tone = (n) => (n > 0 ? "good" : n < 0 ? "bad" : "");
 const signTone = (n) => (n < 0 ? "bad" : "good");
 
-export function rangeLabel(f) {
+export function rangeLabel(f, today) {
+  if (f.type === "projection") return today ? `Looking ahead from ${dateLong(today)}` : "Looking ahead";
   if (f.from && f.to) return `${dateLong(f.from)} – ${dateLong(f.to)}`;
   if (f.from) return `Since ${dateLong(f.from)}`;
   if (f.to) return `Until ${dateLong(f.to)}`;
@@ -222,7 +236,7 @@ function page({ f, user, accounts, today, stats, body, note }) {
   const meta = [
     `${type.label} report`,
     scopeLabel(f, accounts),
-    rangeLabel(f),
+    rangeLabel(f, today),
     status,
     f.q ? `matching “${f.q}”` : null,
     `generated ${dateLong(today)}`,
@@ -230,7 +244,7 @@ function page({ f, user, accounts, today, stats, body, note }) {
   return `
 <header class="top">
   <span class="brand">${MARK}<span>Nexarrow Remit</span></span>
-  <span class="crumbs"><span>Reports · ${esc(type.label)}</span><span>${esc(rangeLabel(f))}</span></span>
+  <span class="crumbs"><span>Reports · ${esc(type.label)}</span><span>${esc(rangeLabel(f, today))}</span></span>
   <span class="tag"><i></i>${esc(type.label)} report</span>
 </header>
 <section class="hero">
@@ -459,20 +473,89 @@ function accountsReport(ctx) {
   });
 }
 
-const BUILDERS = { transactions: transactionsReport, overview: overviewReport, analysis: analysisReport, accounts: accountsReport };
+
+function projectionPanel(p) {
+  if (!p.enough) {
+    return `<div class="panel"><div class="k2">${esc(p.horizon.label)}</div><div class="empty">Not enough history yet: needs two remittances in the last ${p.span} days and one completed record.</div></div>`;
+  }
+  return `<div class="panel">
+  <div class="k2">${esc(p.horizon.label)} · ${esc(dateLong(p.next.start))} – ${esc(dateLong(p.next.end))}</div>
+  <div class="big ${tone(p.profit)}">${signedInr(p.profit)}</div>
+  <div class="range">${p.range ? `likely ${signedInr(p.range.low)} to ${signedInr(p.range.high)}` : "projected profit"}</div>
+  <div class="tiles">
+    ${stat(inrCompact(p.volume), "volume to remit", "blue")}
+    ${stat(pct(p.roi * 100), "return", signTone(p.roi))}
+    ${stat(inrCompact(p.tds), "TDS to expect", "tds")}
+    ${stat(`≈ ${p.records.toFixed(1)}`, "remittances")}
+  </div>
+</div>`;
+}
+
+function historyTable(p) {
+  const rowsHtml = p.history.map((b) => ({ ...b, label: `${dateShort(b.start)} – ${dateShort(b.end)}` }));
+  const max = Math.max(...rowsHtml.map((b) => b.principal), p.volume, 1);
+  return `<div class="box"><table>
+<thead><tr><th>${esc(p.horizon.unit === "week" ? "Week" : "30 days")}</th><th class="n">Remittances</th><th class="n">${key("blue")}Principal</th><th></th><th class="n">${key("good")}Profit</th><th class="n">ROI</th></tr></thead>
+<tbody>${rowsHtml
+    .map(
+      (b) =>
+        `<tr><td>${esc(b.label)}</td><td class="n">${b.count}</td><td class="n">${inr(b.principal)}</td><td>${bar(b.principal, max, "blue")}</td><td class="n ${b.completed ? tone(b.profit) : ""}">${b.completed ? signedInr(b.profit) : '<span class="muted">—</span>'}</td><td class="n">${b.roi != null ? roiPill(b.roi * 100) : '<span class="muted">—</span>'}</td></tr>`,
+    )
+    .join("")}
+<tr class="proj"><td>Projected · ${esc(dateShort(p.next.start))} – ${esc(dateShort(p.next.end))}</td><td class="n">≈ ${p.records.toFixed(1)}</td><td class="n">${inr(p.volume)}</td><td>${bar(p.volume, max, "blue")}</td><td class="n ${p.profit != null ? tone(p.profit) : ""}">${p.profit != null ? signedInr(p.profit) : "—"}</td><td class="n">${p.roi != null ? roiPill(p.roi * 100) : "—"}</td></tr>
+</tbody></table></div>`;
+}
+
+function projectionReport(ctx) {
+  const { allRows, accounts, today, f } = ctx;
+  const scope = { holder: f.holder, account: f.account };
+  const week = project(allRows, accounts, today, "week", scope);
+  const month = project(allRows, accounts, today, "month", scope);
+  const runwayEnd = month.runwayDays != null ? new Date(Date.parse(`${today}T00:00:00Z`) + month.runwayDays * 86_400_000).toISOString().slice(0, 10) : null;
+  const insights = [
+    month.pendingCount
+      ? `<div class="insight amber">${inr(month.pendingPrincipal)} is still in transit across ${month.pendingCount} record${month.pendingCount === 1 ? "" : "s"}${month.pendingProfit != null ? `; at your ROI that's about ${signedInr(month.pendingProfit)} when it lands` : ""}.</div>`
+      : "",
+    `<div class="insight lime">${
+      month.freeLeft <= 0
+        ? "No free limit left this FY, so TDS applies to new remittances."
+        : month.runwayDays == null
+          ? `${inr(month.freeLeft)} of free limit left; nothing remitted recently, so it isn't being used up.`
+          : `${inr(month.freeLeft)} of free limit left. At your 30-day pace it lasts about ${Math.round(month.runwayDays)} days (to ${dateLong(runwayEnd)}), then TDS applies.`
+    }</div>`,
+  ].join("");
+  return page({
+    ...ctx,
+    stats: [
+      week.profit != null ? stat(signedInr(week.profit), "next week", signTone(week.profit)) : stat("—", "next week"),
+      month.profit != null ? stat(signedInr(month.profit), "next month", signTone(month.profit)) : stat("—", "next month"),
+      stat(inrCompact(month.volume), "volume next month", "blue"),
+      stat(month.runwayDays != null ? `${Math.round(month.runwayDays)}d` : "—", "free-limit runway", "lime"),
+    ],
+    body: `
+${heading("At your current pace", "lime")}
+<div class="cols2">${projectionPanel(week)}${projectionPanel(month)}</div>
+${insights}
+${heading("Week by week", "blue", `last ${week.history.length} weeks, then next week`)}${historyTable(week)}
+${heading("Month by month", "blue", `last ${month.history.length} 30-day periods, then the next 30 days`)}${historyTable(month)}`,
+    note: `A projection carries your recent pace forward: volume is principal per day over the last ${week.span} days (week) or ${month.span} days (month); profit is that volume times your ROI on completed records; the likely range uses your best and worst recent periods; TDS uses your recent TDS share. It does not predict USDT or EUR rates, so treat it as a guide.`,
+  });
+}
+
+const BUILDERS = { transactions: transactionsReport, overview: overviewReport, analysis: analysisReport, accounts: accountsReport, projection: projectionReport };
 
 /** { html, footer, filename } for a workspace and parsed filters. */
 export function buildReport(workspace, f) {
   const { user, accounts, transactions, today, fy } = workspace;
   const rows = filterRows(transactions, f).sort((a, b) => b.remit_date.localeCompare(a.remit_date) || b.id - a.id);
-  const ctx = { f, user, accounts, rows, today, fy };
+  const ctx = { f, user, accounts, rows, allRows: transactions, today, fy };
   const type = REPORT_TYPES.find((r) => r.value === f.type);
   const body = BUILDERS[f.type](ctx);
 
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(type.label)} report · Nexarrow Remit</title><style>${fonts()}${CSS}</style></head><body>${body}</body></html>`;
 
   // Chrome draws this in the bottom margin of every page.
-  const footer = `<div style="width:100%;padding:0 13mm;display:flex;justify-content:space-between;font-family:Aeonik,Manrope,Helvetica,Arial,sans-serif;font-size:8.5px;color:#8a8a8a;-webkit-print-color-adjust:exact;"><style>${fonts()}</style><span>Nexarrow Remit · ${esc(type.label)} report · ${esc(rangeLabel(f))}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
+  const footer = `<div style="width:100%;padding:0 13mm;display:flex;justify-content:space-between;font-family:Aeonik,Manrope,Helvetica,Arial,sans-serif;font-size:8.5px;color:#8a8a8a;-webkit-print-color-adjust:exact;"><style>${fonts()}</style><span>Nexarrow Remit · ${esc(type.label)} report · ${esc(rangeLabel(f, today))}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 
   const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   const who = f.account ? accounts.find((a) => a.id === f.account) : null;

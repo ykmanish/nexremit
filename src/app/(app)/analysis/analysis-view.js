@@ -8,7 +8,6 @@ import { Card, CardHeader, EmptyState, StatStrip } from "@/components/ui";
 import { AnimatedNumber, Item, Stagger } from "@/components/motion";
 import { Select } from "@/components/select";
 import { CompositionDonut, HBars, MonthlyBars, RateLines } from "@/components/charts";
-import { ReportExport, presetFromPeriod } from "@/components/report-dialog";
 
 /** Period filter and the four headline numbers, in one panel. */
 function Summary({ t, period, setPeriod }) {
@@ -75,7 +74,7 @@ function Summary({ t, period, setPeriod }) {
   );
 }
 
-export function AnalysisView({ rows, accounts: accountList, today }) {
+export function AnalysisView({ rows, today }) {
   const [period, setPeriod] = useState("all");
   const list = filterByPeriod(rows, period, today);
   const t = totals(list);
@@ -220,7 +219,6 @@ export function AnalysisView({ rows, accounts: accountList, today }) {
           </Item>
         </Stagger>
       )}
-      <ReportExport rows={rows} accounts={accountList} today={today} defaults={{ type: "analysis", preset: presetFromPeriod(period) }} />
     </div>
   );
 }

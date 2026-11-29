@@ -23,9 +23,21 @@ The navbar at the top of every page shows the page title, a search (press <kbd>C
 - **Profit if TDS reclaimed** = Final INR − (INR remitted − TDS), since TDS can be claimed in your ITR.
 - **Limit used** = amount used outside the app + amounts remitted through the account this FY (April–March).
 
-## PDF reports
+## Reports and projections
 
-Dashboard, Transactions, Profit Analysis and Remittance Accounts each have an **Export PDF** button in the navbar. Pick a report (Overview, Transactions, Profit analysis or Accounts), a date range (this or last FY, this or last month, last 30/90 days, or custom dates), a person and an account. Transactions also has a status filter and keeps the current search. The dialog opens with the page's current filters and shows how many records the report will include.
+**Reports** in the sidebar has its own page. To build a PDF:
+- Pick a report: Overview, Transactions, Profit analysis, Accounts or Projection.
+- Pick a date range: this or last FY, this or last month, the last 30/90 days, or custom dates.
+- Pick a person and an account. Transactions also has a status filter and a search box.
+- Click **Download PDF**.
+
+The page also shows a **projection** for the next week or month. It carries your recent pace forward:
+- **Volume:** principal remitted per day over the last 56 days (week) or 120 days (month).
+- **Profit:** that volume times your ROI on completed records.
+- **Likely range:** from your best and worst recent periods.
+- **Also shown:** expected TDS, money still in transit, and how many days your free ₹10L limits last at this pace.
+
+It doesn't predict USDT or EUR rates. The Projection PDF has the same numbers plus week-by-week and month-by-month history.
 
 The server builds the report as HTML, using the same layout as the attendance-report reference and the Aeonik/Manrope fonts, and headless Chrome prints it to A4 with page numbers (`/api/reports`, signed-in users only). Set `CHROME_PATH` if Chrome isn't in a standard place. On the server it is Chrome for Testing's `chrome-headless-shell`. On Linux, Chrome draws no text without fontconfig, so the server also needs `fontconfig fonts-liberation fonts-dejavu-core` (reports refuse to print without them).
 

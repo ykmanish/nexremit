@@ -7,10 +7,10 @@ import { AccountsView } from "./accounts-view";
 export const metadata = { title: "Remittance accounts" };
 
 async function Content() {
-  const { accounts, fy, transactions, today } = await getWorkspace();
+  const { accounts, fy } = await getWorkspace();
   return (
     <FadeIn>
-      <AccountsView accounts={accounts} fy={fy} rows={transactions} today={today} />
+      <AccountsView accounts={accounts} fy={fy} />
     </FadeIn>
   );
 }
