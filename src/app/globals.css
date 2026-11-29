@@ -1,26 +1,240 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* ───────── Nexarrow palette ───────── */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light;
+  --lime: #cff27f;
+  --lime-deep: #b8e35a;
+  --lime-ink: #0d0d0d;
+
+  /* PDF look: white canvas, soft grey cards, white tiles inside cards */
+  --page: #ffffff;
+  --card: #f6f6f5;
+  --surface: #ffffff;
+  --surface-2: #f6f6f5;
+  --surface-3: #ededeb;
+  --ink: #0d0d0d;
+  --ink-soft: #4a4a47;
+  --muted: #7a7a76;
+  --line: #ebebe8;
+  --line-strong: #dcdcd8;
+  --ring: rgba(184, 227, 90, 0.5);
+
+  --good: #0f8a32;
+  --good-bg: #e7f6e9;
+  --bad: #c9302c;
+  --bad-bg: #fde9e8;
+  --warn: #a26200;
+  --warn-bg: #fff3d6;
+  --info: #1f62b5;
+  --info-bg: #e7f0fc;
+
+  /* Chart slots — validated (dataviz validator) on the light surface */
+  --series-profit: #5f8f0f;
+  --series-principal: #2a78d6;
+  --series-tds: #d55181;
+  --chart-grid: #ecebe6;
+  --chart-axis: #c9c8c1;
+  --chart-text: #898781;
+
+  /* Soft tints for activity cards (text on them stays ink) */
+  --tint-yellow: #fbf0c4;
+  --tint-pink: #fae7e7;
+  --tint-lime: #e3f7c9;
+  --tint-blue: #e6f0fa;
+
+  /* Pastel icon tiles (background / icon) */
+  --tile-mint: #e3f1e7;
+  --tile-mint-fg: #2f7a4b;
+  --tile-lavender: #ece7fa;
+  --tile-lavender-fg: #6a4fd3;
+  --tile-peach: #fbe8de;
+  --tile-peach-fg: #b5582c;
+  --tile-blue: #e6f0fa;
+  --tile-blue-fg: #2c6db3;
+  --tile-rose: #fae7e7;
+  --tile-rose-fg: #c2414b;
+  --tile-lime: #e3f7c9;
+  --tile-lime-fg: #4c6d0f;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0b0b0b;
+  --card: #151515;
+  --surface: #141414;
+  --surface-2: #1b1b1b;
+  --surface-3: #242424;
+  --ink: #f2f2ee;
+  --ink-soft: #bdbdb8;
+  --muted: #8d8d88;
+  --line: #242423;
+  --line-strong: #333331;
+  --ring: rgba(207, 242, 127, 0.28);
+
+  --good: #4ccf6e;
+  --good-bg: rgba(76, 207, 110, 0.12);
+  --bad: #f07373;
+  --bad-bg: rgba(240, 115, 115, 0.12);
+  --warn: #f5b942;
+  --warn-bg: rgba(245, 185, 66, 0.12);
+  --info: #79a8f0;
+  --info-bg: rgba(121, 168, 240, 0.12);
+
+  /* Dark steps — validated against the dark card surface */
+  --series-profit: #6a9e1c;
+  --series-principal: #3987e5;
+  --series-tds: #d55181;
+  --chart-grid: #232322;
+  --chart-axis: #3a3a37;
+  --chart-text: #898781;
+
+  --tint-yellow: #3a3418;
+  --tint-pink: #3b2226;
+  --tint-lime: #2a3417;
+  --tint-blue: #1c2a3d;
+
+  --tile-mint: #18291e;
+  --tile-mint-fg: #7fd09b;
+  --tile-lavender: #241f38;
+  --tile-lavender-fg: #b4a3f5;
+  --tile-peach: #34221a;
+  --tile-peach-fg: #f0a37c;
+  --tile-blue: #172536;
+  --tile-blue-fg: #8bbcf0;
+  --tile-rose: #351d20;
+  --tile-rose-fg: #f08f96;
+  --tile-lime: #26311a;
+  --tile-lime-fg: #cff27f;
+}
+
+/* Inside a grey card, nested tiles are white (dark: one step up) like the PDF. */
+.card {
+  --surface-2: #ffffff;
+  --surface-3: #ebebe8;
+}
+[data-theme="dark"] .card {
+  --surface-2: #1e1e1e;
+  --surface-3: #282828;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-aeonik), var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+
+  --color-lime: var(--lime);
+  --color-lime-deep: var(--lime-deep);
+  --color-lime-ink: var(--lime-ink);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-good: var(--good);
+  --color-good-bg: var(--good-bg);
+  --color-bad: var(--bad);
+  --color-bad-bg: var(--bad-bg);
+  --color-warn: var(--warn);
+  --color-warn-bg: var(--warn-bg);
+  --color-info: var(--info);
+  --color-info-bg: var(--info-bg);
+  --color-profit: var(--series-profit);
+  --color-principal: var(--series-principal);
+  --color-tds: var(--series-tds);
+
+  --color-tint-yellow: var(--tint-yellow);
+  --color-tint-pink: var(--tint-pink);
+  --color-tint-lime: var(--tint-lime);
+  --color-tint-blue: var(--tint-blue);
+
+  --color-tile-mint: var(--tile-mint);
+  --color-tile-mint-fg: var(--tile-mint-fg);
+  --color-tile-lavender: var(--tile-lavender);
+  --color-tile-lavender-fg: var(--tile-lavender-fg);
+  --color-tile-peach: var(--tile-peach);
+  --color-tile-peach-fg: var(--tile-peach-fg);
+  --color-tile-blue: var(--tile-blue);
+  --color-tile-blue-fg: var(--tile-blue-fg);
+  --color-tile-rose: var(--tile-rose);
+  --color-tile-rose-fg: var(--tile-rose-fg);
+  --color-tile-lime: var(--tile-lime);
+  --color-tile-lime-fg: var(--tile-lime-fg);
+
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@keyframes shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+html {
+  background: var(--page);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+::selection {
+  background: var(--lime);
+  color: var(--lime-ink);
+}
+
+/* Numbers that line up in tables and inputs */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Flat UI: nothing in the app casts a shadow */
+*,
+*::before,
+*::after {
+  box-shadow: none !important;
+}
+
+/* Thin scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-3) 25%, var(--surface-2) 50%, var(--surface-3) 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+/* Recharts: no focus outline box around the svg surface */
+.recharts-wrapper,
+.recharts-surface,
+.recharts-sector:focus,
+.recharts-rectangle:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+
+button {
+  cursor: pointer;
 }

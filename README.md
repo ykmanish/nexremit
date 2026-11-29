@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Nexarrow Remit Desk
 
-## Getting Started
+Track remittance arbitrage: remit **INR → EUR**, buy **USDT** with the EUR, sell the USDT back for **INR**, and see the profit you kept after TDS. Each remittance account's ₹10 lakh LRS free limit is tracked per financial year.
 
-First, run the development server:
+## Pages
+
+| Page | What it does |
+| --- | --- |
+| **Dashboard** | Net profit, principal, TDS, money in transit, cumulative profit chart, where-the-money-went donut, free limit usage, recent records |
+| **Add Record** | INR amount → EUR/INR rate → EUR worked out → TDS yes/no (EUR adjusted for TDS). Saved as *in progress* |
+| **Transactions** | Every record. *Received* asks for USDT buy price (EUR), USDT received and USDT sell price (INR), then works out final INR, profit and ROI. *No data · Mark TDS* closes a record in one click without sale details: it keeps the principal and TDS, leaves "in transit", and shows no profit (Undo or *Add sale details* later) |
+| **Profit Analysis** | Monthly profit, USDT cost vs sell spread, profit by account, and a full TDS section (by FY, by account, per record) |
+| **Remittance Accounts** | People (e.g. Mayur) and their platforms (Wise, Skrill…), the ₹10L limit, whether it's exhausted, and how much is used |
+
+The navbar at the top of every page shows the page title, a search (press <kbd>Ctrl</kbd>/<kbd>⌘</kbd> + <kbd>K</kbd> anywhere) to jump to a page or search records, a bell that lists records still in transit so you can mark them received from any page, and the page's main action (New record, or Add account on the accounts page).
+
+## How the maths works
+
+- **EUR received** = (INR remitted − TDS) ÷ EUR→INR rate. You can edit it if the platform credited a different amount.
+- **USDT received** = EUR ÷ USDT price in EUR (editable for fees).
+- **Final INR** = USDT × sell price in INR.
+- **Effective profit** = Final INR − INR remitted (TDS counts as a cost).
+- **Profit if TDS reclaimed** = Final INR − (INR remitted − TDS), since TDS can be claimed in your ITR.
+- **Limit used** = amount used outside the app + amounts remitted through the account this FY (April–March).
+
+## PDF reports
+
+Dashboard, Transactions, Profit Analysis and Remittance Accounts each have an **Export PDF** button in the navbar. Pick a report (Overview, Transactions, Profit analysis or Accounts), a date range (this or last FY, this or last month, last 30/90 days, or custom dates), a person and an account. Transactions also has a status filter and keeps the current search. The dialog opens with the page's current filters and shows how many records the report will include.
+
+The server builds the report as HTML, using the same layout as the attendance-report reference and the Aeonik/Manrope fonts, and headless Chrome prints it to A4 with page numbers (`/api/reports`, signed-in users only). Set `CHROME_PATH` if Chrome isn't in a standard place. On the server it is Chrome for Testing's `chrome-headless-shell`. On Linux, Chrome draws no text without fontconfig, so the server also needs `fontconfig fonts-liberation fonts-dejavu-core` (reports refuse to print without them).
+
+## Running it
+
+Needs Node 20.9+ and a MongoDB database (MongoDB Atlas works).
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env.local` needs:
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+- `SESSION_SECRET`: any long random string
+- `MONGODB_URI`: your MongoDB connection string
+- `MONGODB_DB`: database name (defaults to `remit`)
+- `ALLOW_SIGNUPS=true` (optional): sign-ups are closed unless this is set
+- `CHROME_PATH` (optional): Chrome binary used for PDF reports
+- `MONGODB_DNS_SERVERS` (optional, e.g. `1.1.1.1,8.8.8.8`): only if `mongodb+srv://` lookups fail on Windows
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Generate a session secret with:
 
-## Learn More
+```bash
+node -e "console.log('SESSION_SECRET='+require('crypto').randomBytes(32).toString('base64url'))" >> .env.local
+```
 
-To learn more about Next.js, take a look at the following resources:
+Users, remittance accounts and records live in MongoDB (`users`, `accounts`, `transactions`, plus `counters` for ids). Sign up at `/signup` to create your account.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Moving from the old SQLite file (`data/remit.db`): `npm run migrate:mongo` copies users (with their passwords), accounts and records, keeping their ids. Add `--dry-run` to preview it. It's safe to run again.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+### Demo data
 
-## Deploy on Vercel
+```bash
+npm run seed:demo
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This creates a demo login with three accounts and ten records in a separate `remit_demo` database, so it never mixes with real data. Set `MONGODB_DB=remit_demo` in `.env.local` to browse it. The login details are at the top of `scripts/seed-demo.mjs`. Re-running it resets the demo user.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Deploying
+
+Pushes to `main` deploy automatically through GitHub Actions. [DEPLOY.md](DEPLOY.md) has the one-time setup (deploy key and repository secrets), rollback and troubleshooting.
+
+## Stack
+
+Next.js 16 (App Router, Cache Components, Server Actions, `proxy.js`), React 19, Tailwind CSS 4, Motion, Recharts, lucide-react, MongoDB Node driver, jose (JWT session cookie) and bcryptjs. Fonts: Aeonik (headings) and Manrope (body), loaded locally from `src/app/fonts`.

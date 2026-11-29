@@ -1,0 +1,84 @@
+name: Deploy
+
+# Every push to main is checked, then shipped to the server over SSH.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# One deploy at a time; a newer push waits for the running one to finish.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Lint and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      # The licensed Aeonik font may be kept out of git (it then lives only on the
+      # server), in which case the build can only run there.
+      - name: Build
+        if: hashFiles('src/app/fonts/aeonik-regular.otf') != ''
+        run: npm run build
+
+  deploy:
+    name: Deploy to remit.nexarrow.eu
+    needs: verify
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://remit.nexarrow.eu
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package the source
+        run: git archive --format=tar.gz -o remit.tgz HEAD
+
+      - name: Set up SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Upload and deploy
+        run: |
+          archive="/tmp/remit-${GITHUB_SHA}.tgz"
+          scp -i ~/.ssh/deploy_key -o BatchMode=yes remit.tgz "$DEPLOY_USER@$DEPLOY_HOST:$archive"
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "set -e; d=\$(mktemp -d); tar -xzf $archive -C \$d scripts/deploy.sh; bash \$d/scripts/deploy.sh $archive; rm -rf \$d"
+
+      - name: Check the live site
+        run: |
+          for i in $(seq 1 10); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' https://remit.nexarrow.eu/login || true)
+            [ "$code" = 200 ] && { echo "Live: HTTP $code"; exit 0; }
+            sleep 3
+          done
+          echo "remit.nexarrow.eu/login answered HTTP $code"; exit 1
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

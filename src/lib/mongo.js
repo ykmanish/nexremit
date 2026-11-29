@@ -1,0 +1,98 @@
+import "server-only";
+import dns from "node:dns";
+import { MongoClient } from "mongodb";
+
+/*
+ * MongoDB (Atlas) connection for the app.
+ *
+ * Documents keep the same numeric `id` fields the app has always used (users,
+ * accounts, transactions), so sessions, forms and URLs don't change. New ids come
+ * from the `counters` collection. `_id` is never sent to the browser.
+ */
+
+const DB_NAME = process.env.MONGODB_DB || "remit";
+
+/**
+ * Some Windows setups give Node a DNS server that can't answer the SRV lookup
+ * behind mongodb+srv:// URLs. With MONGODB_DNS_SERVERS=1.1.1.1,8.8.8.8 we resolve
+ * the SRV/TXT records ourselves and connect with the plain host list instead.
+ */
+async function resolveUri(uri) {
+  const servers = process.env.MONGODB_DNS_SERVERS;
+  if (!servers || !uri.startsWith("mongodb+srv://")) return uri;
+  const url = new URL(uri);
+  const resolver = new dns.promises.Resolver();
+  resolver.setServers(servers.split(",").map((s) => s.trim()));
+  const [srv, txt] = await Promise.all([
+    resolver.resolveSrv(`_mongodb._tcp.${url.hostname}`),
+    resolver.resolveTxt(url.hostname).catch(() => []),
+  ]);
+  const params = new URLSearchParams(txt.map((parts) => parts.join("")).join("&"));
+  for (const [k, v] of url.searchParams) params.set(k, v);
+  if (!params.has("tls") && !params.has("ssl")) params.set("tls", "true");
+  const auth = url.username ? `${url.username}:${url.password}@` : "";
+  const hosts = srv.map((r) => `${r.name}:${r.port}`).join(",");
+  return `mongodb://${auth}${hosts}${url.pathname || "/"}?${params}`;
+}
+
+async function ensureIndexes(db) {
+  await Promise.all([
+    db.collection("users").createIndex({ id: 1 }, { unique: true }),
+    db.collection("users").createIndex({ email: 1 }, { unique: true }),
+    db.collection("accounts").createIndex({ id: 1 }, { unique: true }),
+    db.collection("accounts").createIndex({ user_id: 1 }),
+    db.collection("transactions").createIndex({ id: 1 }, { unique: true }),
+    db.collection("transactions").createIndex({ user_id: 1, remit_date: -1, id: -1 }),
+    db.collection("transactions").createIndex({ account_id: 1 }),
+  ]);
+}
+
+// One client per server process, reused across hot reloads in development.
+const g = globalThis;
+function connect() {
+  if (!g.__remitMongo) {
+    const uri = process.env.MONGODB_URI;
+    if (!uri) throw new Error("MONGODB_URI is not set. Add it to .env.local.");
+    g.__remitMongo = resolveUri(uri)
+      .then((resolved) => new MongoClient(resolved, { appName: "nexarrow-remit", maxPoolSize: 10 }).connect())
+      .then(async (c) => {
+        await ensureIndexes(c.db(DB_NAME));
+        return c;
+      })
+      .catch((error) => {
+        g.__remitMongo = null; // let the next request try again
+        throw error;
+      });
+  }
+  return g.__remitMongo;
+}
+
+/** The app's collections. */
+export async function collections() {
+  const db = (await connect()).db(DB_NAME);
+  return {
+    users: db.collection("users"),
+    accounts: db.collection("accounts"),
+    transactions: db.collection("transactions"),
+    counters: db.collection("counters"),
+  };
+}
+
+/** Next numeric id for a collection (users, accounts, transactions). */
+export async function nextId(name) {
+  const { counters } = await collections();
+  const doc = await counters.findOneAndUpdate(
+    { _id: name },
+    { $inc: { seq: 1 } },
+    { upsert: true, returnDocument: "after" },
+  );
+  return doc.seq;
+}
+
+/** Timestamp in the same "YYYY-MM-DD HH:MM:SS" (UTC) shape the app stored before. */
+export function nowStamp() {
+  return new Date().toISOString().replace("T", " ").slice(0, 19);
+}
+
+/** Projection that keeps Mongo's ObjectId out of everything we hand to React. */
+export const NO_ID = { projection: { _id: 0 } };
