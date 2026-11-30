@@ -21,6 +21,7 @@ import {
   Signature,
   Trash2,
   UserRound,
+  UserX,
 } from "lucide-react";
 import { cancelSignature, deletePayout, removeMemberLogin, requestSignature, savePayout, saveMember } from "@/app/actions/payouts";
 import { date, inr, inrCompact, initials } from "@/lib/format";
@@ -262,7 +263,7 @@ function MemberForm({ holder, member, onDone }) {
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
       <input type="hidden" name="holder_name" value={holder} />
-      <input type="hidden" name="reset" value={reset ? "yes" : "no"} />
+      <input type="hidden" name="reset_password" value={reset ? "yes" : "no"} />
       <Field
         label="Their email"
         htmlFor="member_email"
@@ -398,7 +399,7 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 10) * 0.03 } }}
       exit={{ opacity: 0 }}
-      className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 sm:p-5 lg:flex-row lg:items-center"
+      className="flex flex-col gap-3 rounded-[20px] border border-line bg-surface p-4 sm:p-5 xl:flex-row xl:items-center"
     >
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface-3 font-display text-[13px] text-ink">
@@ -416,7 +417,7 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] tabular lg:justify-end">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[13px] tabular xl:justify-end">
         {p.emi_amount > 0 ? (
           <span>
             <span className="text-muted">EMI </span>
@@ -432,7 +433,7 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
         <span className="font-display text-[18px] text-ink">{inr(p.total)}</span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-1.5 lg:shrink-0 lg:justify-end">
+      <div className="flex flex-wrap items-center gap-1.5 xl:shrink-0 xl:justify-end">
         <PayoutStatusBadge status={p.status} />
         {p.status === "signed" ? (
           <span className="text-[11.5px] text-muted" title={`Signed by ${p.signature.email}`}>
@@ -486,7 +487,7 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
           )
         ) : null}
       </div>
-      {error ? <p className="text-[12px] text-bad lg:basis-full">{error}</p> : null}
+      {error ? <p className="text-[12px] text-bad xl:basis-full">{error}</p> : null}
     </motion.li>
   );
 }
@@ -543,7 +544,7 @@ function PersonCard({ name, member, payouts, onLogin }) {
           </dd>
         </div>
       </dl>
-      <div className="mt-4 flex flex-wrap items-center gap-1.5">
+      <div className="mt-4 flex flex-nowrap items-center gap-1.5">
         <Button variant={member?.has_login ? "outline" : "primary"} size="sm" onClick={() => onLogin(name)}>
           <KeyRound size={14} /> {member?.has_login ? "Login" : "Set up login"}
         </Button>
@@ -554,13 +555,16 @@ function PersonCard({ name, member, payouts, onLogin }) {
           <Button
             variant="ghost"
             size="sm"
-            className="ml-auto text-muted hover:bg-bad-bg hover:text-bad"
+            className="ml-auto px-2.5 text-muted hover:bg-bad-bg hover:text-bad"
             disabled={pending}
+            title="Remove login"
+            aria-label={`Remove ${name}'s login`}
             onClick={() => {
-              if (confirm(`Remove ${name}'s login? Signed records stay.`)) startTransition(() => removeMemberLogin(name));
+              if (confirm(`Remove ${name}'s login? Their email becomes free to use again. Signed records stay.`))
+                startTransition(() => removeMemberLogin(name));
             }}
           >
-            Remove login
+            {pending ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
           </Button>
         ) : null}
       </div>

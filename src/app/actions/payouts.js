@@ -134,7 +134,7 @@ export async function saveMember(prevState, formData) {
   const { userId } = await verifySession();
   const holderInput = String(formData.get("holder_name") ?? "").trim();
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
-  const reset = formData.get("reset") === "yes";
+  const reset = formData.get("reset_password") === "yes";
 
   const holder = holderInput ? await knownHolder(userId, holderInput) : null;
   const errors = {};
@@ -146,7 +146,8 @@ export async function saveMember(prevState, formData) {
   if (await users.findOne({ email }, { projection: { _id: 1 } })) {
     return { ok: false, errors: { email: "That email is an owner login. Use the person's own email." }, values: { email } };
   }
-  const taken = await members.findOne({ email }, { projection: { _id: 0, owner_id: 1, holder_name: 1 } });
+  // Only active logins hold an email; a removed login frees it.
+  const taken = await members.findOne({ email, has_login: true }, { projection: { _id: 0, owner_id: 1, holder_name: 1 } });
   if (taken && !(taken.owner_id === userId && taken.holder_name.toLowerCase() === holder.toLowerCase())) {
     return { ok: false, errors: { email: "Another person already uses this email." }, values: { email } };
   }
@@ -185,6 +186,7 @@ export async function saveMember(prevState, formData) {
   return { ok: true, at: Date.now(), holder, email, password };
 }
 
+/** Turns off a person's login. Their email is free to use again; signed records stay. */
 export async function removeMemberLogin(holderName) {
   const { userId } = await verifySession();
   const { members } = await collections();

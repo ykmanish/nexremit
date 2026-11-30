@@ -35,7 +35,23 @@ async function resolveUri(uri) {
   return `mongodb://${auth}${hosts}${url.pathname || "/"}?${params}`;
 }
 
+/**
+ * A member's email is unique only while their login is active, so an email
+ * freed by "Remove login" can be given to someone else. Replaces the older
+ * index that kept every email unique forever.
+ */
+async function ensureMemberEmailIndex(db) {
+  const members = db.collection("members");
+  const existing = await members.indexes().catch(() => []);
+  if (existing.some((i) => i.name === "email_1")) await members.dropIndex("email_1");
+  await members.createIndex(
+    { email: 1 },
+    { name: "email_active", unique: true, partialFilterExpression: { has_login: true } },
+  );
+}
+
 async function ensureIndexes(db) {
+  await ensureMemberEmailIndex(db);
   await Promise.all([
     db.collection("users").createIndex({ id: 1 }, { unique: true }),
     db.collection("users").createIndex({ email: 1 }, { unique: true }),
@@ -46,7 +62,6 @@ async function ensureIndexes(db) {
     db.collection("transactions").createIndex({ account_id: 1 }),
     // People the owner pays (account holders) who can log in to sign payouts.
     db.collection("members").createIndex({ id: 1 }, { unique: true }),
-    db.collection("members").createIndex({ email: 1 }, { unique: true }),
     db.collection("members").createIndex({ owner_id: 1, holder_name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } }),
     db.collection("payouts").createIndex({ id: 1 }, { unique: true }),
     db.collection("payouts").createIndex({ owner_id: 1, pay_date: -1, id: -1 }),
