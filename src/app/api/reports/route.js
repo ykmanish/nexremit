@@ -4,6 +4,7 @@ import { SESSION_COOKIE, decrypt } from "@/lib/session";
 import { parseFilters } from "@/lib/report-filters";
 import { buildReport } from "@/lib/report/html";
 import { renderPdf } from "@/lib/report/pdf";
+import { appOrigin } from "@/lib/origin";
 
 /**
  * GET /api/reports?type=transactions&from=2026-04-01&to=2026-11-29&holder=Mayur&account=3&status=completed&q=wise
@@ -16,7 +17,7 @@ export async function GET(request) {
   const filters = parseFilters(request.nextUrl.searchParams);
   // Payout statements have their own route (signatures, stamps, member access).
   if (filters.type === "payouts") {
-    const url = new URL("/api/payouts/pdf", request.url);
+    const url = new URL("/api/payouts/pdf", appOrigin(request));
     for (const k of ["holder", "from", "to", "status"]) if (request.nextUrl.searchParams.get(k)) url.searchParams.set(k, request.nextUrl.searchParams.get(k));
     return Response.redirect(url, 307);
   }
