@@ -2,8 +2,8 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-react";
-import { changePassword, sendCode } from "@/app/actions/portal";
+import { ArrowRight, Check, Eye, EyeOff, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { changePassword, sendCode, verifyCode } from "@/app/actions/portal";
 import { Card, Field, IconTile, buttonClass, cn, inputClass } from "@/components/ui";
 
 function PasswordInput({ invalid, ...props }) {
@@ -23,16 +23,45 @@ function PasswordInput({ invalid, ...props }) {
   );
 }
 
-/** Sends the first-login code once on open, with a resend button. */
-function CodeField({ email, error }) {
-  const [status, setStatus] = useState({ sent: false, error: "" });
+/** "1 Verify email — 2 New password" progress at the top of the first login. */
+function Steps({ step }) {
+  const item = (n, label, state) => (
+    <span className="flex items-center gap-2">
+      <span
+        className={cn(
+          "grid size-6 place-items-center rounded-full text-[12px]",
+          state === "done" ? "bg-good text-white" : state === "on" ? "bg-ink text-surface" : "bg-surface-3 text-muted",
+        )}
+      >
+        {state === "done" ? <Check size={13} strokeWidth={3} /> : n}
+      </span>
+      <span className={cn("text-[13px]", state === "off" ? "text-muted" : "text-ink")}>{label}</span>
+    </span>
+  );
+  return (
+    <div className="mt-5 flex items-center gap-3">
+      {item(1, "Verify email", step === "code" ? "on" : "done")}
+      <span className="h-px flex-1 bg-line" />
+      {item(2, "New password", step === "password" ? "on" : "off")}
+    </div>
+  );
+}
+
+/** Step 1: the code we email (sent on open, with resend). Only a right code moves on. */
+function CodeStep({ email, onVerified }) {
+  const [mail, setMail] = useState({ sent: false, error: "" });
   const [sending, startSending] = useTransition();
   const started = useRef(false);
+  const [state, action, pending] = useActionState(async (prev, fd) => {
+    const res = await verifyCode(prev, fd);
+    if (res?.ok) onVerified();
+    return res;
+  }, null);
 
   const send = () =>
     startSending(async () => {
       const res = await sendCode();
-      setStatus(res.ok ? { sent: true, error: "" } : { sent: false, error: res.error });
+      setMail(res.ok ? { sent: true, error: "" } : { sent: false, error: res.error });
     });
 
   useEffect(() => {
@@ -42,15 +71,15 @@ function CodeField({ email, error }) {
   });
 
   return (
-    <div className="rounded-2xl border border-line bg-surface-2 p-4">
-      <p className="flex items-start gap-2 text-[13px] text-ink-soft">
+    <form action={action} className="mt-6 flex flex-col gap-4" noValidate>
+      <p className="flex items-start gap-2 rounded-2xl bg-surface-3 px-4 py-3 text-[13px] text-ink-soft">
         <Mail size={15} className="mt-0.5 shrink-0" />
         <span>
-          {sending ? "Sending a code to " : status.sent ? "We emailed a 6-digit code to " : "We'll email a code to "}
+          {sending ? "Sending a 6-digit code to " : mail.sent ? "We emailed a 6-digit code to " : "We'll email a code to "}
           <span className="text-ink">{email}</span>.
         </span>
       </p>
-      <Field label="Code from your email" htmlFor="code" error={error || status.error} className="mt-3">
+      <Field label="Code from your email" htmlFor="code" error={state?.error || mail.error}>
         <input
           id="code"
           name="code"
@@ -58,64 +87,92 @@ function CodeField({ email, error }) {
           autoComplete="one-time-code"
           maxLength={6}
           placeholder="••••••"
-          aria-invalid={Boolean(error) || undefined}
-          className={cn(inputClass, "h-12 text-center font-display text-[22px] tracking-[0.5em]")}
+          autoFocus
+          aria-invalid={Boolean(state?.error) || undefined}
+          className={cn(inputClass, "h-14 text-center font-display text-[26px] tracking-[0.5em]")}
         />
       </Field>
+      <button type="submit" disabled={pending} className={buttonClass("ink", "lg", "w-full")}>
+        {pending ? <Loader2 size={18} className="animate-spin" /> : null}
+        Verify code {!pending ? <ArrowRight size={17} /> : null}
+      </button>
       <button
         type="button"
         onClick={send}
         disabled={sending}
-        className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-ink disabled:opacity-60"
+        className="mx-auto inline-flex items-center gap-1.5 text-[13px] text-muted hover:text-ink disabled:opacity-60"
       >
-        {sending ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Send a new code
+        {sending ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />} Send a new code
       </button>
-    </div>
+    </form>
   );
 }
 
-export function PasswordForm({ firstLogin, needsCode, email, next }) {
-  const [state, action, pending] = useActionState(changePassword, null);
+/** Step 2 (or a normal password change): the new password. */
+function PasswordStep({ firstLogin, next, onRelock }) {
+  const [state, action, pending] = useActionState(async (prev, fd) => {
+    const res = await changePassword(prev, fd);
+    if (res?.relock) onRelock();
+    return res;
+  }, null);
   const errors = state?.errors ?? {};
+  return (
+    <form action={action} className="mt-6 flex flex-col gap-4" noValidate>
+      <input type="hidden" name="next" value={next} />
+      {!firstLogin ? (
+        <Field label="Current password" htmlFor="current" error={errors.current}>
+          <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(errors.current)} />
+        </Field>
+      ) : null}
+      <Field label="New password" htmlFor="password" error={errors.password} hint="At least 8 characters, with letters and numbers.">
+        <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(errors.password)} autoFocus />
+      </Field>
+      <Field label="Repeat new password" htmlFor="confirm" error={errors.confirm}>
+        <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(errors.confirm)} />
+      </Field>
+      {state?.message ? <p className="rounded-xl bg-bad-bg px-3.5 py-2.5 text-[13px] text-bad">{state.message}</p> : null}
+      <button type="submit" disabled={pending} className={buttonClass("ink", "lg", "mt-1 w-full")}>
+        {pending ? <Loader2 size={18} className="animate-spin" /> : null}
+        {firstLogin ? "Save and continue" : "Save password"}
+      </button>
+      {!firstLogin ? (
+        <Link href="/portal" className={buttonClass("ghost", "md", "w-full")}>
+          Cancel
+        </Link>
+      ) : null}
+    </form>
+  );
+}
+
+/**
+ * First login: log in with the one-time password → enter the code emailed to
+ * you → set your own password. Later visits: a normal password change.
+ */
+export function PasswordForm({ firstLogin, startStep, email, next }) {
+  const [step, setStep] = useState(startStep);
+  const twoStep = firstLogin && startStep === "code";
+  const showSteps = firstLogin && (twoStep || step === "password");
+  const onCode = step === "code";
 
   return (
     <Card className="p-6 sm:p-7">
-      <IconTile icon={firstLogin ? ShieldCheck : KeyRound} tone="lime" size="lg" />
+      <IconTile icon={onCode ? Mail : firstLogin ? ShieldCheck : KeyRound} tone="lime" size="lg" />
       <h1 className="mt-5 font-display text-[28px] leading-tight tracking-[-0.01em] text-ink">
-        {firstLogin ? "Create your password" : "Change password"}
+        {onCode ? "Verify your email" : firstLogin ? "Create your password" : "Change password"}
       </h1>
       <p className="mt-2 text-[14px] text-muted">
-        {firstLogin
-          ? needsCode
-            ? "First, confirm this email is yours with the code we send. Then choose your own password."
-            : `You logged in with a one-time password. Choose your own to keep using ${email}.`
-          : `For ${email}.`}
+        {onCode
+          ? "Enter the code we sent to confirm this email is yours. Then you can choose your own password."
+          : firstLogin
+            ? `Email confirmed. Choose your own password for ${email}.`
+            : `For ${email}.`}
       </p>
-
-      <form action={action} className="mt-6 flex flex-col gap-4" noValidate>
-        <input type="hidden" name="next" value={next} />
-        {needsCode ? <CodeField email={email} error={errors.code} /> : null}
-        {!firstLogin ? (
-          <Field label="Current password" htmlFor="current" error={errors.current}>
-            <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(errors.current)} />
-          </Field>
-        ) : null}
-        <Field label="New password" htmlFor="password" error={errors.password} hint="At least 8 characters, with letters and numbers.">
-          <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(errors.password)} autoFocus={!needsCode} />
-        </Field>
-        <Field label="Repeat new password" htmlFor="confirm" error={errors.confirm}>
-          <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(errors.confirm)} />
-        </Field>
-        <button type="submit" disabled={pending} className={buttonClass("ink", "lg", "mt-1 w-full")}>
-          {pending ? <Loader2 size={18} className="animate-spin" /> : null}
-          {firstLogin ? "Save and continue" : "Save password"}
-        </button>
-        {!firstLogin ? (
-          <Link href="/portal" className={buttonClass("ghost", "md", "w-full")}>
-            Cancel
-          </Link>
-        ) : null}
-      </form>
+      {showSteps && twoStep ? <Steps step={step} /> : null}
+      {onCode ? (
+        <CodeStep email={email} onVerified={() => setStep("password")} />
+      ) : (
+        <PasswordStep firstLogin={firstLogin} next={next} onRelock={() => setStep("code")} />
+      )}
     </Card>
   );
 }

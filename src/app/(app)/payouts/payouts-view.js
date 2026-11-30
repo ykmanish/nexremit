@@ -23,7 +23,7 @@ import {
   UserRound,
   UserX,
 } from "lucide-react";
-import { cancelSignature, deletePayout, emailSignLink, removeMemberLogin, requestSignature, savePayout, saveMember } from "@/app/actions/payouts";
+import { cancelSignature, deletePayout, deletePerson, emailSignLink, removeMemberLogin, requestSignature, savePayout, saveMember } from "@/app/actions/payouts";
 import { date, inr, inrCompact, initials } from "@/lib/format";
 import { filterPayouts, payoutKind, payoutTotals } from "@/lib/payouts";
 import { downloadPdf } from "@/lib/download";
@@ -517,10 +517,22 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
   );
 }
 
-function PersonCard({ name, member, payouts, onLogin }) {
+function PersonCard({ name, member, payouts, onLogin, hasAccounts }) {
   const [busy, setBusy] = useState(false);
   const [pending, startTransition] = useTransition();
+  const [deleting, startDeleting] = useTransition();
+  const [error, setError] = useState("");
   const t = payoutTotals(payouts);
+  const removePerson = () => {
+    const records = `${t.count} payout record${t.count === 1 ? "" : "s"}${t.signed ? ` (${t.signed} signed)` : ""}`;
+    if (!confirm(`Delete ${name} from Payouts?
+
+This permanently removes their login and ${records}. It can't be undone.`)) return;
+    startDeleting(async () => {
+      const res = await deletePerson(name);
+      if (!res.ok) setError(res.message);
+    });
+  };
   const statement = async () => {
     setBusy(true);
     try {
@@ -592,14 +604,29 @@ function PersonCard({ name, member, payouts, onLogin }) {
             {pending ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
           </Button>
         ) : null}
+        {!hasAccounts ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn("px-2.5 text-muted hover:bg-bad-bg hover:text-bad", !member?.has_login && "ml-auto")}
+            disabled={deleting}
+            title="Delete from Payouts"
+            aria-label={`Delete ${name} from Payouts`}
+            onClick={removePerson}
+          >
+            {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+          </Button>
+        ) : null}
       </div>
+      {!hasAccounts ? <p className="mt-2 text-[11.5px] text-muted">No remittance accounts left, so you can delete this person and their records.</p> : null}
+      {error ? <p className="mt-2 text-[12px] text-bad">{error}</p> : null}
     </div>
   );
 }
 
 /* ───────── Page ───────── */
 
-export function PayoutsView({ payouts, members, holders, today }) {
+export function PayoutsView({ payouts, members, holders, accountHolders = [], today }) {
   const [form, setForm] = useState({ open: false, payout: null, n: 0 });
   const [login, setLogin] = useState({ open: false, holder: null, note: "", n: 0 });
   const [link, setLink] = useState({ open: false, payout: null, data: null, n: 0 });
@@ -674,6 +701,7 @@ export function PayoutsView({ payouts, members, holders, today }) {
               member={memberOf(h)}
               payouts={payouts.filter((p) => sameName(p.holder_name, h))}
               onLogin={openLogin}
+              hasAccounts={accountHolders.includes(h.toLowerCase())}
             />
           ))}
         </div>

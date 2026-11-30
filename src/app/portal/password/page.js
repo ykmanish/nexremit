@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { currentMember } from "@/lib/portal";
 import { safeNext } from "@/lib/next-path";
-import { otpRequired } from "@/lib/notify";
+import { otpRequired, passwordUnlocked } from "@/lib/notify";
 import { Skeleton } from "@/components/ui";
 import { PasswordForm } from "./password-form";
 
@@ -13,7 +13,15 @@ async function Content({ searchParams }) {
   if (!member) redirect("/api/auth/signout?next=/portal");
   const next = safeNext((await searchParams)?.next, "/portal");
   const firstLogin = Boolean(member.must_change_password);
-  return <PasswordForm firstLogin={firstLogin} needsCode={firstLogin && otpRequired()} email={member.email} next={next} />;
+  const needsCode = firstLogin && otpRequired();
+  return (
+    <PasswordForm
+      firstLogin={firstLogin}
+      startStep={needsCode && !passwordUnlocked(member) ? "code" : "password"}
+      email={member.email}
+      next={next}
+    />
+  );
 }
 
 export default function PasswordPage({ searchParams }) {

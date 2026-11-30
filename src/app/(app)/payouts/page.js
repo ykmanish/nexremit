@@ -9,7 +9,8 @@ export const metadata = { title: "Payouts" };
 
 async function Content() {
   const [{ accounts, today }, payouts, members] = await Promise.all([getWorkspace(), getPayouts(), getMembers()]);
-  const holders = [...new Set([...accounts.map((a) => a.holder_name), ...members.map((m) => m.holder_name)])].sort((a, b) =>
+  // People with accounts, a login, or payout records (so leftovers can be cleaned up).
+  const holders = [...new Set([...accounts.map((a) => a.holder_name), ...members.map((m) => m.holder_name), ...payouts.map((p) => p.holder_name)])].sort((a, b) =>
     a.localeCompare(b),
   );
   const people = members.map(({ holder_name, email, has_login, must_change_password, last_login_at }) => ({
@@ -25,6 +26,7 @@ async function Content() {
         payouts={payouts.map((p) => publicPayout(p, { withToken: true }))}
         members={people}
         holders={holders}
+        accountHolders={[...new Set(accounts.map((a) => a.holder_name.toLowerCase()))]}
         today={today}
       />
     </FadeIn>

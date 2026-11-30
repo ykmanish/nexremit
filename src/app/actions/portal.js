@@ -10,8 +10,19 @@ import { deleteSession } from "@/lib/session";
 import { makeSignature } from "@/lib/signing";
 import { safeNext } from "@/lib/next-path";
 import { after } from "next/server";
-import { checkLoginCode, emailSignedCertificate, otpRequired, sendLoginCode } from "@/lib/notify";
+import { checkLoginCode, emailSignedCertificate, otpRequired, passwordUnlocked, sendLoginCode } from "@/lib/notify";
 import { requestOrigin } from "@/lib/origin";
+
+/** Step 1 of the first login: checks the emailed code, which unlocks the new-password step. */
+export async function verifyCode(prevState, formData) {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  if (!member.must_change_password || !otpRequired()) return { ok: true };
+  const code = String(formData.get("code") ?? "").replace(/\D/g, "");
+  if (code.length !== 6) return { error: "Enter the 6-digit code from your email." };
+  const problem = await checkLoginCode(member, code);
+  return problem ? { error: problem } : { ok: true };
+}
 
 /** Emails a one-time code for the first-login password change. */
 export async function sendCode() {
@@ -49,17 +60,17 @@ export async function changePassword(prevState, formData) {
   if (!errors.password && password !== confirm) errors.confirm = "The two passwords don't match.";
   if (Object.keys(errors).length) return { errors };
 
-  // First login: prove the email is theirs with the code we sent to it.
-  if (member.must_change_password && otpRequired()) {
-    const code = String(formData.get("code") ?? "").replace(/\D/g, "");
-    if (code.length !== 6) return { errors: { code: "Enter the 6-digit code from your email." } };
-    const problem = await checkLoginCode(member, code);
-    if (problem) return { errors: { code: problem } };
+  // First login: the emailed code must have been entered first (step 1).
+  if (member.must_change_password && otpRequired() && !passwordUnlocked(member)) {
+    return { message: "Confirm the code from your email first.", relock: true };
   }
 
   await members.updateOne(
     { id: member.id },
-    { $set: { password_hash: await bcrypt.hash(password, 10), must_change_password: false, password_changed_at: nowStamp() } },
+    {
+      $set: { password_hash: await bcrypt.hash(password, 10), must_change_password: false, password_changed_at: nowStamp() },
+      $unset: { password_unlock_until: "" },
+    },
   );
   redirect(next);
 }

@@ -16,6 +16,10 @@ import { renderPdf } from "./report/pdf";
 const OTP_MINUTES = 10;
 const OTP_MAX_TRIES = 5;
 const OTP_RESEND_SECONDS = 30;
+const UNLOCK_MINUTES = 30;
+
+/** true once the emailed code was entered and the new-password step is still open. */
+export const passwordUnlocked = (member) => Boolean(member?.password_unlock_until) && Date.parse(member.password_unlock_until) > Date.now();
 
 const otpHash = (memberId, code) =>
   crypto.createHmac("sha256", process.env.SESSION_SECRET ?? "").update(`otp:${memberId}:${code}`).digest("hex");
@@ -63,7 +67,14 @@ export async function checkLoginCode(member, code) {
     await members.updateOne({ id: member.id }, { $inc: { "otp.tries": 1 } });
     return "That code isn't right.";
   }
-  await members.updateOne({ id: member.id }, { $unset: { otp: "" }, $set: { email_verified_at: new Date().toISOString() } });
+  // A correct code unlocks the new-password step for a while.
+  await members.updateOne(
+    { id: member.id },
+    {
+      $unset: { otp: "" },
+      $set: { email_verified_at: new Date().toISOString(), password_unlock_until: new Date(Date.now() + UNLOCK_MINUTES * 60_000).toISOString() },
+    },
+  );
   return null;
 }
 

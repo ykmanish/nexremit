@@ -194,7 +194,8 @@ export async function saveMember(prevState, formData) {
   let memberId = existing?.id;
   try {
     if (existing) {
-      await members.updateOne({ id: existing.id }, { $set: set });
+      // A new one-time password starts the email-code step again.
+      await members.updateOne({ id: existing.id }, issuePassword ? { $set: set, $unset: { otp: "", password_unlock_until: "" } } : { $set: set });
     } else {
       memberId = await nextId("members");
       await members.insertOne({ id: memberId, owner_id: userId, ...set, created_at: nowStamp(), last_login_at: null });
@@ -233,4 +234,25 @@ export async function removeMemberLogin(holderName) {
   );
   refresh();
   return { ok: true };
+}
+
+/**
+ * Removes a person from Payouts: their login and every payout record, signed
+ * ones included. Only allowed once they have no remittance accounts left.
+ */
+export async function deletePerson(holderName) {
+  const { userId } = await verifySession();
+  const name = String(holderName ?? "").trim();
+  if (!name) return { ok: false, message: "Person not found." };
+  const { accounts, members, payouts } = await collections();
+  const stillHasAccounts = await accounts.countDocuments({ user_id: userId, holder_name: name }, { collation: CI });
+  if (stillHasAccounts) {
+    return { ok: false, message: `Delete ${name}'s remittance accounts first.` };
+  }
+  const [p, m] = await Promise.all([
+    payouts.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
+    members.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
+  ]);
+  refresh();
+  return { ok: true, payouts: p.deletedCount, logins: m.deletedCount };
 }
