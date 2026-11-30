@@ -29,8 +29,20 @@ export async function decrypt(token) {
   }
 }
 
+/**
+ * Owner sessions carry `userId`; sessions for the people the owner pays carry
+ * `memberId` instead, so one can never pass for the other.
+ */
 export async function createSession(userId) {
-  const token = await encrypt({ userId });
+  await setSessionCookie({ userId });
+}
+
+export async function createMemberSession(memberId) {
+  await setSessionCookie({ memberId });
+}
+
+async function setSessionCookie(payload) {
+  const token = await encrypt(payload);
   const store = await cookies();
   store.set(SESSION_COOKIE, token, {
     httpOnly: true,

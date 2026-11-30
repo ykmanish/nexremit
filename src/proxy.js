@@ -2,33 +2,49 @@ import { NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
 const SESSION_COOKIE = "nx_session";
-const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts", "/reports"];
+// Owner pages.
+const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts", "/reports", "/payouts"];
+// Pages for the people the owner pays.
+const PORTAL = ["/portal"];
 const AUTH_PAGES = ["/login", "/signup"];
 
-async function hasValidSession(request) {
+/** "owner", "member" or null. */
+async function sessionRole(request) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  if (!token || !process.env.SESSION_SECRET) return false;
+  if (!token || !process.env.SESSION_SECRET) return null;
   try {
-    await jwtVerify(token, new TextEncoder().encode(process.env.SESSION_SECRET), { algorithms: ["HS256"] });
-    return true;
+    const { payload } = await jwtVerify(token, new TextEncoder().encode(process.env.SESSION_SECRET), { algorithms: ["HS256"] });
+    if (payload.userId) return "owner";
+    if (payload.memberId) return "member";
+    return null;
   } catch {
-    return false;
+    return null;
   }
 }
 
+const under = (pathname, list) => list.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+const home = (role) => (role === "member" ? "/portal" : "/dashboard");
+
 // Optimistic redirects only. Every page and Server Action re-checks the session itself.
 export async function proxy(request) {
-  const { pathname } = request.nextUrl;
-  const isProtected = pathname === "/" || PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  const { pathname, search } = request.nextUrl;
+  const isOwnerPage = pathname === "/" || under(pathname, PROTECTED);
+  const isPortal = under(pathname, PORTAL);
   const isAuthPage = AUTH_PAGES.includes(pathname);
-  if (!isProtected && !isAuthPage) return NextResponse.next();
+  if (!isOwnerPage && !isPortal && !isAuthPage) return NextResponse.next();
 
-  const signedIn = await hasValidSession(request);
-  if (isProtected && !signedIn) {
-    return NextResponse.redirect(new URL("/login", request.nextUrl));
+  const role = await sessionRole(request);
+  if ((isOwnerPage || isPortal) && !role) {
+    const url = new URL("/login", request.nextUrl);
+    if (pathname !== "/") url.searchParams.set("next", `${pathname}${search}`);
+    return NextResponse.redirect(url);
   }
-  if ((isAuthPage || pathname === "/") && signedIn && request.method === "GET") {
-    return NextResponse.redirect(new URL("/dashboard", request.nextUrl));
+  if (isOwnerPage && role === "member") return NextResponse.redirect(new URL("/portal", request.nextUrl));
+  if (isPortal && role === "owner") return NextResponse.redirect(new URL("/dashboard", request.nextUrl));
+  if ((isAuthPage || pathname === "/") && role && request.method === "GET") {
+    // A signing link opened while logged in as someone else: let them switch accounts.
+    if (isAuthPage && request.nextUrl.searchParams.get("switch") === "1") return NextResponse.next();
+    return NextResponse.redirect(new URL(home(role), request.nextUrl));
   }
   return NextResponse.next();
 }

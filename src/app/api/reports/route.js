@@ -14,6 +14,12 @@ export async function GET(request) {
   if (!session?.userId) return Response.json({ error: "Log in to export reports." }, { status: 401 });
 
   const filters = parseFilters(request.nextUrl.searchParams);
+  // Payout statements have their own route (signatures, stamps, member access).
+  if (filters.type === "payouts") {
+    const url = new URL("/api/payouts/pdf", request.url);
+    for (const k of ["holder", "from", "to", "status"]) if (request.nextUrl.searchParams.get(k)) url.searchParams.set(k, request.nextUrl.searchParams.get(k));
+    return Response.redirect(url, 307);
+  }
   try {
     const workspace = await getWorkspace();
     const { html, footer, filename } = buildReport(workspace, filters);

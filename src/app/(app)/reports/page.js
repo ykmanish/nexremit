@@ -1,13 +1,14 @@
 import { Suspense } from "react";
-import { getWorkspace } from "@/lib/dal";
+import { getPayouts, getWorkspace } from "@/lib/dal";
+import { publicPayout } from "@/lib/payouts";
 import { ChartSkeleton } from "@/components/skeletons";
 import { ReportsView } from "./reports-view";
 
 export const metadata = { title: "Reports" };
 
 async function Content() {
-  const { transactions, accounts, today } = await getWorkspace();
-  return <ReportsView rows={transactions} accounts={accounts} today={today} />;
+  const [{ transactions, accounts, today }, payouts] = await Promise.all([getWorkspace(), getPayouts()]);
+  return <ReportsView rows={transactions} accounts={accounts} today={today} payouts={payouts.map((p) => publicPayout(p))} />;
 }
 
 export default function ReportsPage() {

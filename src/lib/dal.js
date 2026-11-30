@@ -10,6 +10,7 @@ import { breakdown, financialYear, limitUsage } from "./calc";
 export const verifySession = cache(async () => {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   const session = await decrypt(token);
+  if (session?.memberId) redirect("/portal");
   if (!session?.userId) redirect("/login");
   return { userId: Number(session.userId) };
 });
@@ -67,4 +68,21 @@ export const getWorkspace = cache(async () => {
     };
   });
   return { user, accounts: accountsWithUsage, transactions: rows, today, fy };
+});
+
+/** People who have (or can get) a login to sign their payouts, keyed by holder name. */
+export const getMembers = cache(async () => {
+  const { userId } = await verifySession();
+  const { members } = await collections();
+  return members
+    .find({ owner_id: userId }, { projection: { _id: 0, password_hash: 0 } })
+    .sort({ holder_name: 1 })
+    .collation(BY_NAME)
+    .toArray();
+});
+
+export const getPayouts = cache(async () => {
+  const { userId } = await verifySession();
+  const { payouts } = await collections();
+  return payouts.find({ owner_id: userId }, NO_ID).sort({ pay_date: -1, id: -1 }).toArray();
 });

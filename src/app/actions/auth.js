@@ -3,7 +3,8 @@
 import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
-import { createSession, deleteSession } from "@/lib/session";
+import { createMemberSession, createSession, deleteSession } from "@/lib/session";
+import { safeNext } from "@/lib/next-path";
 import { SIGNUPS_OPEN } from "@/lib/config";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -45,16 +46,31 @@ export async function signup(prevState, formData) {
 export async function login(prevState, formData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
   const password = String(formData.get("password") ?? "");
+  const next = safeNext(formData.get("next"), null);
 
   if (!email || !password) return { message: "Enter your email and password.", values: { email } };
 
-  const { users } = await collections();
+  const { users, members } = await collections();
   const user = await users.findOne({ email }, { projection: { _id: 0, id: 1, password_hash: 1 } });
-  const ok = user ? await bcrypt.compare(password, user.password_hash) : false;
+  if (user) {
+    if (!(await bcrypt.compare(password, user.password_hash))) return { message: "That email and password don't match.", values: { email } };
+    await createSession(user.id);
+    redirect(next && !next.startsWith("/portal") && !next.startsWith("/sign/") ? next : "/dashboard");
+  }
+
+  // People the owner pays log in here too, with the login the owner set up for them.
+  const member = await members.findOne(
+    { email, has_login: true },
+    { projection: { _id: 0, id: 1, password_hash: 1, must_change_password: 1 } },
+  );
+  const ok = member?.password_hash ? await bcrypt.compare(password, member.password_hash) : false;
   if (!ok) return { message: "That email and password don't match.", values: { email } };
 
-  await createSession(user.id);
-  redirect("/dashboard");
+  await members.updateOne({ id: member.id }, { $set: { last_login_at: nowStamp() } });
+  await createMemberSession(member.id);
+  const target = next && (next.startsWith("/portal") || next.startsWith("/sign/")) ? next : "/portal";
+  // First login: replace the one-time password before anything else.
+  redirect(member.must_change_password ? `/portal/password?next=${encodeURIComponent(target)}` : target);
 }
 
 export async function logout() {

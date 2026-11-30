@@ -17,6 +17,7 @@ import {
 import { date, dateShort, inr, inrCompact, initials, pct, signedInr } from "@/lib/format";
 import { RANGE_PRESETS, REPORT_STATUSES, REPORT_TYPES, filterRows, filtersToParams, rangeFor } from "@/lib/report-filters";
 import { HORIZONS, project } from "@/lib/projection";
+import { PAYOUT_STATUSES, filterPayouts, payoutTotals } from "@/lib/payouts";
 import { Card, buttonClass, cn, inputClass } from "@/components/ui";
 import { Segmented } from "@/components/motion";
 import { Select } from "@/components/select";
@@ -192,7 +193,7 @@ function ProjectionCard({ rows, accounts, today, scope, scopeLabel, onDownload, 
 
 /* ───────── Page ───────── */
 
-export function ReportsView({ rows, accounts, today }) {
+export function ReportsView({ rows, accounts, today, payouts = [] }) {
   const [type, setType] = useState("overview");
   const [preset, setPreset] = useState("fy");
   const [custom, setCustom] = useState(() => rangeFor("fy", today));
@@ -203,10 +204,11 @@ export function ReportsView({ rows, accounts, today }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
 
-  const holders = [...new Set(accounts.map((a) => a.holder_name))].sort((a, b) => a.localeCompare(b));
+  const holders = [...new Set([...accounts.map((a) => a.holder_name), ...payouts.map((p) => p.holder_name)])].sort((a, b) => a.localeCompare(b));
   const holderAccounts = accounts.filter((a) => holder === "all" || a.holder_name === holder);
   const isProjection = type === "projection";
   const isTx = type === "transactions";
+  const isPayouts = type === "payouts";
   const range = isProjection ? { from: null, to: null } : preset === "custom" ? custom : rangeFor(preset, today);
   const filters = {
     type,
@@ -214,10 +216,11 @@ export function ReportsView({ rows, accounts, today }) {
     to: range.to,
     holder: holder === "all" ? null : holder,
     account: account === "all" ? null : Number(account),
-    status: isTx ? status : "all",
+    status: isTx || isPayouts ? status : "all",
     q: isTx && q.trim() ? q.trim() : null,
   };
   const matched = filterRows(rows, filters);
+  const paid = payoutTotals(filterPayouts(payouts, { ...filters, payoutStatus: isPayouts ? status : "all" }));
   const principal = matched.reduce((s, r) => s + r.calc.principal, 0);
   const profit = matched.filter((r) => r.calc.completed).reduce((s, r) => s + r.calc.profit, 0);
   const scopeAccount = accounts.find((a) => String(a.id) === account);
@@ -253,7 +256,10 @@ export function ReportsView({ rows, accounts, today }) {
                     type="button"
                     role="radio"
                     aria-checked={on}
-                    onClick={() => setType(r.value)}
+                    onClick={() => {
+                      setType(r.value);
+                      setStatus("all");
+                    }}
                     className={cn(
                       "rounded-2xl border px-4 py-3 text-left transition-colors",
                       on ? "border-transparent bg-lime text-lime-ink" : "border-line bg-surface-2 text-ink hover:border-line-strong",
@@ -351,23 +357,34 @@ export function ReportsView({ rows, accounts, today }) {
                 ]}
               />
             </div>
-            <div>
-              <Label icon={ListFilter}>Account</Label>
-              <Select
-                value={account}
-                onChange={setAccount}
-                aria-label="Account"
-                options={[
-                  { value: "all", label: holder === "all" ? "All accounts" : `All of ${holder}'s accounts` },
-                  ...holderAccounts.map((a) => ({
-                    value: String(a.id),
-                    label: `${a.holder_name} · ${a.platform}`,
-                    description: `${rows.filter((r) => r.account_id === a.id).length} records`,
-                  })),
-                ]}
-              />
-            </div>
+            {isPayouts ? null : (
+              <div>
+                <Label icon={ListFilter}>Account</Label>
+                <Select
+                  value={account}
+                  onChange={setAccount}
+                  aria-label="Account"
+                  options={[
+                    { value: "all", label: holder === "all" ? "All accounts" : `All of ${holder}'s accounts` },
+                    ...holderAccounts.map((a) => ({
+                      value: String(a.id),
+                      label: `${a.holder_name} · ${a.platform}`,
+                      description: `${rows.filter((r) => r.account_id === a.id).length} records`,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
           </div>
+
+          {isPayouts ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <Label icon={ListFilter}>Signature</Label>
+                <Select value={status} onChange={setStatus} aria-label="Signature status" options={PAYOUT_STATUSES} />
+              </div>
+            </div>
+          ) : null}
 
           {isTx ? (
             <div className="grid gap-4 sm:grid-cols-2">
@@ -391,7 +408,16 @@ export function ReportsView({ rows, accounts, today }) {
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
           <div className="text-[13px] tabular">
-            {isProjection ? (
+            {isPayouts ? (
+              <>
+                <p className="text-ink">
+                  {paid.count} payout{paid.count === 1 ? "" : "s"} · {inrCompact(paid.total)} paid
+                </p>
+                <p className="mt-0.5 text-good">
+                  {inrCompact(paid.emi)} EMI · {inrCompact(paid.profit)} profit · {paid.signed} signed
+                </p>
+              </>
+            ) : isProjection ? (
               <p className="text-ink-soft">Next week and next month for {scopeLabel.toLowerCase() === "all people" ? "everyone" : scopeLabel}</p>
             ) : (
               <>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Suspense, useActionState, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "motion/react";
 import { ArrowRight, Eye, EyeOff, Loader2, LockKeyhole, Mail, UserRound } from "lucide-react";
@@ -40,6 +41,22 @@ function PasswordInput({ invalid, ...props }) {
   );
 }
 
+/** Carries ?next= (e.g. a signing link) through the login. */
+function NextField() {
+  const next = useSearchParams().get("next");
+  return next ? <input type="hidden" name="next" value={next} /> : null;
+}
+
+function SigningNotice() {
+  const next = useSearchParams().get("next") ?? "";
+  if (!next.startsWith("/sign/")) return null;
+  return (
+    <p className="mt-4 rounded-xl bg-lime/40 px-3.5 py-2.5 text-[13px] text-ink">
+      Log in with the email the payout was sent to. Only that login can sign it.
+    </p>
+  );
+}
+
 export function AuthForm({ mode, signupsOpen = false }) {
   const isSignup = mode === "signup";
   const [state, action, pending] = useActionState(isSignup ? signup : login, null);
@@ -54,7 +71,16 @@ export function AuthForm({ mode, signupsOpen = false }) {
         {isSignup ? "Start tracking your remittance arbitrage in minutes." : "Log in to your Nexarrow Remit Desk."}
       </p>
 
+      {!isSignup ? (
+        <Suspense fallback={null}>
+          <SigningNotice />
+        </Suspense>
+      ) : null}
+
       <form action={action} className="mt-8 flex flex-col gap-4" noValidate>
+        <Suspense fallback={null}>
+          <NextField />
+        </Suspense>
         {isSignup ? (
           <Field label="Full name" htmlFor="name" error={errors.name}>
             <IconInput

@@ -7,6 +7,7 @@ export const REPORT_TYPES = [
   { value: "analysis", label: "Profit analysis", description: "Profit by month and account, plus TDS" },
   { value: "accounts", label: "Accounts", description: "Each person's platforms and ₹10L limits" },
   { value: "projection", label: "Projection", description: "Next week and month from your recent pace" },
+  { value: "payouts", label: "Payouts", description: "EMI and profit paid, stamped with signatures" },
 ];
 
 export const RANGE_PRESETS = [

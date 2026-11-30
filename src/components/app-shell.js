@@ -11,6 +11,7 @@ import {
   FileChartColumn,
   CornerDownLeft,
   FilePlus2,
+  HandCoins,
   Hourglass,
   Landmark,
   LayoutDashboard,
@@ -75,6 +76,14 @@ export const NAV = [
     subtitle: "People, platforms and their ₹10 lakh free limits",
     tagline: "and their ₹10 lakh free limits",
     cta: { label: "Add account", action: "add-account" },
+  },
+  {
+    href: "/payouts",
+    label: "Payouts",
+    icon: HandCoins,
+    subtitle: "EMI and profit you pay each person, signed by them",
+    tagline: "EMI and profit, signed by each person",
+    cta: { label: "Add payout", action: "add-payout" },
   },
   {
     href: "/reports",

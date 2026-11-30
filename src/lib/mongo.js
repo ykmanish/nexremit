@@ -44,6 +44,14 @@ async function ensureIndexes(db) {
     db.collection("transactions").createIndex({ id: 1 }, { unique: true }),
     db.collection("transactions").createIndex({ user_id: 1, remit_date: -1, id: -1 }),
     db.collection("transactions").createIndex({ account_id: 1 }),
+    // People the owner pays (account holders) who can log in to sign payouts.
+    db.collection("members").createIndex({ id: 1 }, { unique: true }),
+    db.collection("members").createIndex({ email: 1 }, { unique: true }),
+    db.collection("members").createIndex({ owner_id: 1, holder_name: 1 }, { unique: true, collation: { locale: "en", strength: 2 } }),
+    db.collection("payouts").createIndex({ id: 1 }, { unique: true }),
+    db.collection("payouts").createIndex({ owner_id: 1, pay_date: -1, id: -1 }),
+    db.collection("payouts").createIndex({ sign_token: 1 }, { unique: true, sparse: true }),
+    db.collection("payouts").createIndex({ "signature.code": 1 }, { sparse: true }),
   ]);
 }
 
@@ -74,11 +82,13 @@ export async function collections() {
     users: db.collection("users"),
     accounts: db.collection("accounts"),
     transactions: db.collection("transactions"),
+    members: db.collection("members"),
+    payouts: db.collection("payouts"),
     counters: db.collection("counters"),
   };
 }
 
-/** Next numeric id for a collection (users, accounts, transactions). */
+/** Next numeric id for a collection (users, accounts, transactions, members, payouts). */
 export async function nextId(name) {
   const { counters } = await collections();
   const doc = await counters.findOneAndUpdate(
