@@ -9,6 +9,17 @@ import { currentMember } from "@/lib/portal";
 import { deleteSession } from "@/lib/session";
 import { makeSignature } from "@/lib/signing";
 import { safeNext } from "@/lib/next-path";
+import { after } from "next/server";
+import { checkLoginCode, emailSignedCertificate, otpRequired, sendLoginCode } from "@/lib/notify";
+import { requestOrigin } from "@/lib/origin";
+
+/** Emails a one-time code for the first-login password change. */
+export async function sendCode() {
+  const member = await currentMember();
+  if (!member) return { ok: false, error: "Log in again." };
+  if (!member.must_change_password || !otpRequired()) return { ok: true };
+  return sendLoginCode(member);
+}
 
 function passwordProblem(password) {
   if (password.length < 8) return "Use at least 8 characters.";
@@ -37,6 +48,14 @@ export async function changePassword(prevState, formData) {
   else if (await bcrypt.compare(password, full?.password_hash ?? "")) errors.password = "Pick a password different from the one you were given.";
   if (!errors.password && password !== confirm) errors.confirm = "The two passwords don't match.";
   if (Object.keys(errors).length) return { errors };
+
+  // First login: prove the email is theirs with the code we sent to it.
+  if (member.must_change_password && otpRequired()) {
+    const code = String(formData.get("code") ?? "").replace(/\D/g, "");
+    if (code.length !== 6) return { errors: { code: "Enter the 6-digit code from your email." } };
+    const problem = await checkLoginCode(member, code);
+    if (problem) return { errors: { code: problem } };
+  }
 
   await members.updateOne(
     { id: member.id },
@@ -84,6 +103,10 @@ export async function signPayout(prevState, formData) {
     { $set: { signature, signed_at: nowStamp() } },
   );
   if (!res.modifiedCount) return { message: "This payout is already signed." };
+
+  // The stamped certificate goes to both parties once the response is sent.
+  const origin = await requestOrigin();
+  after(() => emailSignedCertificate(payout.id, origin).catch((e) => console.error("[certificate mail]", e)));
 
   revalidatePath("/", "layout");
   return { ok: true, code: signature.code };

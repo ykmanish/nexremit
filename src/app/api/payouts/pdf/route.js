@@ -51,6 +51,10 @@ export async function GET(request) {
     if (/^\d+$/.test(sp.get("id") ?? "")) {
       const payout = await payouts.findOne({ ...scope, id: Number(sp.get("id")) }, { projection: { _id: 0 } });
       if (!payout) return Response.json({ error: "Payout not found." }, { status: 404 });
+      if (payout.member_id) {
+        const m = await members.findOne({ id: payout.member_id }, { projection: { _id: 0, email_verified_at: 1 } });
+        payout.email_verified_at = m?.email_verified_at ?? null;
+      }
       doc = buildPayoutReceipt({ payout, ownerName, intact: payout.signature ? signatureIntact(payout) : null, verifyBase, today: day });
     } else {
       const from = DATE_RE.test(sp.get("from") ?? "") ? sp.get("from") : null;

@@ -108,6 +108,7 @@ function signatureBlock(p, { intact, verifyBase }) {
   <table class="facts">
     <tr><td>Signed by</td><td>${esc(sig.name)}</td></tr>
     <tr><td>Verified login email</td><td>${esc(sig.email)}</td></tr>
+    ${p.email_verified_at ? `<tr><td>Email confirmed by code</td><td>${esc(signedAtLabel(p.email_verified_at))}</td></tr>` : ""}
     <tr><td>Signed at</td><td>${esc(signedAtLabel(sig.at))}</td></tr>
     <tr><td>Verification code</td><td><span class="code">${esc(sig.code)}</span> ${intact ? `<span class="pill ok">Intact</span>` : `<span class="pill red">Changed after signing</span>`}</td></tr>
     <tr><td>Check it at</td><td>${esc(`${verifyBase}/verify/${sig.code}`)}</td></tr>

@@ -23,7 +23,7 @@ import {
   UserRound,
   UserX,
 } from "lucide-react";
-import { cancelSignature, deletePayout, removeMemberLogin, requestSignature, savePayout, saveMember } from "@/app/actions/payouts";
+import { cancelSignature, deletePayout, emailSignLink, removeMemberLogin, requestSignature, savePayout, saveMember } from "@/app/actions/payouts";
 import { date, inr, inrCompact, initials } from "@/lib/format";
 import { filterPayouts, payoutKind, payoutTotals } from "@/lib/payouts";
 import { downloadPdf } from "@/lib/download";
@@ -228,7 +228,11 @@ function MemberForm({ holder, member, onDone }) {
         <div className="flex items-center gap-3 rounded-2xl bg-good-bg px-4 py-3 text-good">
           <ShieldCheck size={18} />
           <p className="text-[14px]">
-            {state.password ? `Login ready for ${state.holder}.` : `Saved. ${state.holder} keeps their current password.`}
+            {state.password
+              ? state.emailed
+                ? `Login ready. We emailed it to ${state.email}.`
+                : `Login ready for ${state.holder}.`
+              : `Saved. ${state.holder} keeps their current password.`}
           </p>
         </div>
         {state.password ? (
@@ -245,7 +249,9 @@ function MemberForm({ holder, member, onDone }) {
               </div>
             </div>
             <p className="text-[13px] text-muted">
-              They log in at <span className="text-ink">{loginUrl}</span> and must choose their own password the first time.
+              They log in at <span className="text-ink">{loginUrl}</span>
+              {state.mail ? ", confirm their email with a code we send, and choose their own password." : " and must choose their own password the first time."}
+              {state.mail && !state.emailed ? <span className="mt-1 block text-bad">The invite email couldn&apos;t be sent, so share these details yourself.</span> : null}
             </p>
             <button type="button" onClick={() => copy(message, "msg")} className={buttonClass("primary", "lg", "w-full")}>
               {copied === "msg" ? <Check size={18} /> : <Copy size={18} />}
@@ -311,7 +317,14 @@ function LinkPanel({ payout, link, onClose }) {
   const [copied, copy] = useCopy();
   const [pending, startTransition] = useTransition();
   const [current, setCurrent] = useState(link);
+  const [mailState, setMailState] = useState({ sending: false, error: "" });
   const url = signLink(current.token);
+  const resend = async () => {
+    setMailState({ sending: true, error: "" });
+    const res = await emailSignLink(payout.id);
+    if (res.ok) setCurrent((c) => ({ ...c, emailedAt: res.emailedAt }));
+    setMailState({ sending: false, error: res.ok ? "" : res.message });
+  };
   const message = `Hi ${payout.holder_name}, please sign the receipt for ${inr(payout.total)} (${payoutKind(payout)}, ${date(payout.pay_date)}):\n${url}\nLog in with ${current.email}.`;
 
   return (
@@ -323,6 +336,18 @@ function LinkPanel({ payout, link, onClose }) {
           <Mail size={13} /> Only <span className="text-ink">{current.email}</span> can sign, after logging in.
         </p>
       </div>
+      {current.mail ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface-3 px-4 py-3 text-[13px]">
+          <span className={current.emailedAt ? "text-good" : "text-ink-soft"}>
+            {current.emailedAt ? `Emailed to ${current.email}` : "Not emailed yet"}
+          </span>
+          <Button variant="outline" size="sm" disabled={mailState.sending} onClick={resend}>
+            {mailState.sending ? <Loader2 size={14} className="animate-spin" /> : <Mail size={14} />}
+            {current.emailedAt ? "Email again" : "Email link"}
+          </Button>
+          {mailState.error ? <p className="basis-full text-[12px] text-bad">{mailState.error}</p> : null}
+        </div>
+      ) : null}
       <div className="grid gap-2 sm:grid-cols-2">
         <button type="button" onClick={() => copy(url, "url")} className={buttonClass("outline", "lg")}>
           {copied === "url" ? <Check size={18} /> : <Link2 size={18} />} {copied === "url" ? "Copied" : "Copy link"}
@@ -660,12 +685,13 @@ export function PayoutsView({ payouts, members, holders, today }) {
             <h2 className="font-display text-[20px] leading-tight text-ink">Records</h2>
             <p className="text-[13px] text-muted">Date-wise, newest first. Signed records are locked as proof.</p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
             <Select
               value={person}
               onChange={setPerson}
               aria-label="Person"
               size="sm"
+              className="w-full sm:w-44"
               options={[{ value: "all", label: "All people" }, ...holders.map((h) => ({ value: h, label: h }))]}
             />
             <Segmented

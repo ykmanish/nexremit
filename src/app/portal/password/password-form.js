@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, KeyRound, Loader2, ShieldCheck } from "lucide-react";
-import { changePassword } from "@/app/actions/portal";
+import { Eye, EyeOff, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-react";
+import { changePassword, sendCode } from "@/app/actions/portal";
 import { Card, Field, IconTile, buttonClass, cn, inputClass } from "@/components/ui";
 
 function PasswordInput({ invalid, ...props }) {
@@ -23,7 +23,58 @@ function PasswordInput({ invalid, ...props }) {
   );
 }
 
-export function PasswordForm({ firstLogin, email, next }) {
+/** Sends the first-login code once on open, with a resend button. */
+function CodeField({ email, error }) {
+  const [status, setStatus] = useState({ sent: false, error: "" });
+  const [sending, startSending] = useTransition();
+  const started = useRef(false);
+
+  const send = () =>
+    startSending(async () => {
+      const res = await sendCode();
+      setStatus(res.ok ? { sent: true, error: "" } : { sent: false, error: res.error });
+    });
+
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    send();
+  });
+
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 p-4">
+      <p className="flex items-start gap-2 text-[13px] text-ink-soft">
+        <Mail size={15} className="mt-0.5 shrink-0" />
+        <span>
+          {sending ? "Sending a code to " : status.sent ? "We emailed a 6-digit code to " : "We'll email a code to "}
+          <span className="text-ink">{email}</span>.
+        </span>
+      </p>
+      <Field label="Code from your email" htmlFor="code" error={error || status.error} className="mt-3">
+        <input
+          id="code"
+          name="code"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          placeholder="••••••"
+          aria-invalid={Boolean(error) || undefined}
+          className={cn(inputClass, "h-12 text-center font-display text-[22px] tracking-[0.5em]")}
+        />
+      </Field>
+      <button
+        type="button"
+        onClick={send}
+        disabled={sending}
+        className="mt-2 inline-flex items-center gap-1.5 text-[12px] text-muted hover:text-ink disabled:opacity-60"
+      >
+        {sending ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />} Send a new code
+      </button>
+    </div>
+  );
+}
+
+export function PasswordForm({ firstLogin, needsCode, email, next }) {
   const [state, action, pending] = useActionState(changePassword, null);
   const errors = state?.errors ?? {};
 
@@ -35,19 +86,22 @@ export function PasswordForm({ firstLogin, email, next }) {
       </h1>
       <p className="mt-2 text-[14px] text-muted">
         {firstLogin
-          ? `You logged in with a one-time password. Choose your own to keep using ${email}.`
+          ? needsCode
+            ? "First, confirm this email is yours with the code we send. Then choose your own password."
+            : `You logged in with a one-time password. Choose your own to keep using ${email}.`
           : `For ${email}.`}
       </p>
 
       <form action={action} className="mt-6 flex flex-col gap-4" noValidate>
         <input type="hidden" name="next" value={next} />
+        {needsCode ? <CodeField email={email} error={errors.code} /> : null}
         {!firstLogin ? (
           <Field label="Current password" htmlFor="current" error={errors.current}>
             <PasswordInput id="current" name="current" autoComplete="current-password" invalid={Boolean(errors.current)} />
           </Field>
         ) : null}
         <Field label="New password" htmlFor="password" error={errors.password} hint="At least 8 characters, with letters and numbers.">
-          <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(errors.password)} autoFocus />
+          <PasswordInput id="password" name="password" autoComplete="new-password" invalid={Boolean(errors.password)} autoFocus={!needsCode} />
         </Field>
         <Field label="Repeat new password" htmlFor="confirm" error={errors.confirm}>
           <PasswordInput id="confirm" name="confirm" autoComplete="new-password" invalid={Boolean(errors.confirm)} />

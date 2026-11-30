@@ -6,6 +6,14 @@ import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { verifySession } from "@/lib/dal";
 import { num, round } from "@/lib/calc";
 import { newSignToken, tempPassword } from "@/lib/signing";
+import { mailEnabled } from "@/lib/mailer";
+import { emailInvite, emailSignRequest } from "@/lib/notify";
+import { requestOrigin } from "@/lib/origin";
+
+async function ownerName(userId) {
+  const { users } = await collections();
+  return (await users.findOne({ id: userId }, { projection: { _id: 0, name: 1 } }))?.name ?? "Nexarrow Remit";
+}
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -102,15 +110,37 @@ export async function requestSignature(id, { renew = false } = {}) {
     return { ok: false, needsLogin: true, message: `Set up a login for ${payout.holder_name} first, so only they can sign.` };
   }
   if (payout.sign_token && !renew && payout.member_id === member.id && payout.recipient_email === member.email) {
-    return { ok: true, token: payout.sign_token, email: member.email };
+    return { ok: true, token: payout.sign_token, email: member.email, emailedAt: payout.sign_emailed_at ?? null, mail: mailEnabled() };
   }
   const token = newSignToken();
   await payouts.updateOne(
     { id: payout.id, owner_id: userId, signature: { $exists: false } },
-    { $set: { sign_token: token, member_id: member.id, recipient_email: member.email, sign_requested_at: nowStamp() } },
+    { $set: { sign_token: token, member_id: member.id, recipient_email: member.email, sign_requested_at: nowStamp() }, $unset: { sign_emailed_at: "" } },
   );
+  // A new link goes straight to the person's inbox.
+  let emailedAt = null;
+  if (mailEnabled()) {
+    const res = await emailSignRequest({
+      payout: { ...payout, sign_token: token, recipient_email: member.email },
+      ownerName: await ownerName(userId),
+      origin: await requestOrigin(),
+    });
+    if (res.ok) emailedAt = nowStamp();
+  }
   refresh();
-  return { ok: true, token, email: member.email };
+  return { ok: true, token, email: member.email, emailedAt, mail: mailEnabled() };
+}
+
+/** Emails the signing link (again) to the person it was made for. */
+export async function emailSignLink(id) {
+  const { userId } = await verifySession();
+  const { payouts } = await collections();
+  const payout = await payouts.findOne({ id: num(id), owner_id: userId, signature: { $exists: false }, sign_token: { $type: "string" } });
+  if (!payout) return { ok: false, message: "Make a signing link first." };
+  if (!mailEnabled()) return { ok: false, message: "Email isn't set up on the server yet." };
+  const res = await emailSignRequest({ payout, ownerName: await ownerName(userId), origin: await requestOrigin() });
+  refresh();
+  return res.ok ? { ok: true, emailedAt: nowStamp() } : { ok: false, message: res.error };
 }
 
 export async function cancelSignature(id) {
@@ -182,8 +212,14 @@ export async function saveMember(prevState, formData) {
     );
   }
 
+  let emailed = false;
+  if (password && mailEnabled()) {
+    const res = await emailInvite({ holder, email, password, ownerName: await ownerName(userId), origin: await requestOrigin() });
+    emailed = res.ok;
+  }
+
   refresh();
-  return { ok: true, at: Date.now(), holder, email, password };
+  return { ok: true, at: Date.now(), holder, email, password, emailed, mail: mailEnabled() };
 }
 
 /** Turns off a person's login. Their email is free to use again; signed records stay. */
