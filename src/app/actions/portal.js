@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { notifyChange } from "@/lib/live";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { isEntryKind, isMonth } from "@/lib/ledger";
 import { currentMember } from "@/lib/portal";
@@ -73,6 +74,7 @@ export async function changePassword(prevState, formData) {
       $unset: { password_unlock_until: "" },
     },
   );
+  notifyChange(member.owner_id);
   redirect(next);
 }
 
@@ -126,6 +128,7 @@ export async function signPayout(prevState, formData) {
   after(() => send(doc.id, origin).catch((e) => console.error("[certificate mail]", e)));
 
   revalidatePath("/", "layout");
+  notifyChange(member.owner_id);
   return { ok: true, code: signature.code };
 }
 
@@ -170,6 +173,7 @@ export async function addEntry(prevState, formData) {
     created_at: nowStamp(),
   });
   revalidatePath("/", "layout");
+  notifyChange(member.owner_id);
   return { ok: true, at: Date.now() };
 }
 
@@ -179,5 +183,6 @@ export async function deleteEntry(id) {
   const { member_entries } = await collections();
   const res = await member_entries.deleteOne({ id: Number(id), owner_id: member.owner_id, member_id: member.id });
   revalidatePath("/", "layout");
+  notifyChange(member.owner_id);
   return res.deletedCount ? { ok: true } : { ok: false, message: "Entry not found." };
 }

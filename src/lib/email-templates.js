@@ -10,7 +10,14 @@ import { dateLong, inr } from "@/lib/format";
 const esc = (v) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-const FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif";
+// Google Sans where the mail app loads web fonts (Apple Mail, iOS, Outlook.com…), system sans elsewhere.
+const FONT = "'Google Sans','Google Sans Text',Roboto,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
+const FONT_LINK = "https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap";
+
+// Brand images are served by the app itself (the same files nexarrow.eu uses).
+const ASSETS = (process.env.APP_URL || "https://remit.nexarrow.eu").replace(/\/$/, "");
+const MARK_URL = `${ASSETS}/brand/mark.png`;
+const WORDMARK_URL = `${ASSETS}/brand/wordmark-ink.png`;
 const INK = "#0d0d0d";
 const MUTE = "#7a7a76";
 const LINE = "#ebebe8";
@@ -29,26 +36,43 @@ const ist = new Intl.DateTimeFormat("en-IN", {
 export const istStamp = (iso) => `${ist.format(new Date(iso))} IST`;
 
 function layout({ preheader, eyebrow, title, intro, body = "", footerNote }) {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>
-<body style="margin:0;padding:0;background:#f2f2ef;font-family:${FONT};color:${INK};">
-<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;">${esc(preheader)}</span>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2ef;padding:28px 12px;">
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light">
+<title>${esc(title)}</title>
+<link href="${FONT_LINK}" rel="stylesheet">
+<style>
+  body, table, td, p, a, h1, span, div { font-family: ${FONT}; }
+  @media (max-width: 520px) { .card { padding: 26px 20px !important; } .title { font-size: 23px !important; } }
+</style></head>
+<body style="margin:0;padding:0;background:#f2f2ef;font-family:${FONT};color:${INK};-webkit-font-smoothing:antialiased;">
+<span style="display:none!important;opacity:0;color:transparent;height:0;width:0;overflow:hidden;mso-hide:all;">${esc(preheader)}&#8203;&#8203;&#8203;&#8203;&#8203;</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f2f2ef;padding:32px 12px 40px;">
 <tr><td align="center">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
-    <tr><td style="padding:0 6px 16px;">
-      <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td style="width:30px;height:30px;border-radius:15px;background:${LIME};text-align:center;font-size:15px;line-height:30px;color:${INK};">&#8599;</td>
-        <td style="padding-left:10px;font-size:15px;letter-spacing:-0.01em;color:${INK};">nexarrow <span style="color:${MUTE};">Remit</span></td>
+    <tr><td style="padding:0 4px 18px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="vertical-align:middle;">
+          <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+            <td style="vertical-align:middle;"><img src="${MARK_URL}" width="34" height="34" alt="" style="display:block;border:0;width:34px;height:34px;"></td>
+            <td style="vertical-align:middle;padding-left:10px;"><img src="${WORDMARK_URL}" width="112" height="16" alt="nexarrow" style="display:block;border:0;width:112px;height:auto;"></td>
+          </tr></table>
+        </td>
+        <td align="right" style="vertical-align:middle;"><span style="display:inline-block;background:#ffffff;border:1px solid ${LINE};color:#4a4a47;border-radius:999px;padding:5px 12px;font-size:12px;">Remit Desk</span></td>
       </tr></table>
     </td></tr>
-    <tr><td style="background:#ffffff;border-radius:24px;padding:32px 28px;">
-      ${eyebrow ? `<span style="display:inline-block;background:#ededeb;color:#4a4a47;border-radius:999px;padding:5px 11px;font-size:12px;">${esc(eyebrow)}</span>` : ""}
-      <h1 style="margin:${eyebrow ? "16px" : "0"} 0 0;font-size:26px;line-height:1.15;font-weight:500;letter-spacing:-0.02em;color:${INK};">${esc(title)}</h1>
-      ${intro ? `<p style="margin:10px 0 0;font-size:15px;line-height:1.55;color:#4a4a47;">${intro}</p>` : ""}
+    <tr><td class="card" style="background:#ffffff;border-radius:28px;padding:34px 32px;">
+      ${eyebrow ? `<span style="display:inline-block;background:${LIME};color:${INK};border-radius:999px;padding:5px 12px;font-size:12px;font-weight:500;">${esc(eyebrow)}</span>` : ""}
+      <h1 class="title" style="margin:${eyebrow ? "18px" : "0"} 0 0;font-size:27px;line-height:1.15;font-weight:500;letter-spacing:-0.02em;color:${INK};">${esc(title)}</h1>
+      ${intro ? `<p style="margin:12px 0 0;font-size:15px;line-height:1.6;color:#4a4a47;">${intro}</p>` : ""}
       ${body}
     </td></tr>
-    <tr><td style="padding:18px 8px 0;font-size:12px;line-height:1.6;color:${MUTE};">
-      ${footerNote ? `${footerNote}<br>` : ""}Sent by Nexarrow Remit · nexarrow.eu
+    <tr><td style="padding:22px 6px 0;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+        <td style="font-size:12px;line-height:1.65;color:${MUTE};">
+          ${footerNote ? `${footerNote}<br>` : ""}Sent by Nexarrow Remit · <a href="https://nexarrow.eu" style="color:${MUTE};text-decoration:underline;">nexarrow.eu</a>
+        </td>
+        <td align="right" style="vertical-align:top;padding-left:12px;"><img src="${MARK_URL}" width="22" height="22" alt="" style="display:block;border:0;width:22px;height:22px;opacity:.9;"></td>
+      </tr></table>
     </td></tr>
   </table>
 </td></tr></table></body></html>`;
@@ -56,7 +80,7 @@ function layout({ preheader, eyebrow, title, intro, body = "", footerNote }) {
 
 const button = (href, label) =>
   `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:24px;"><tr><td style="background:${INK};border-radius:999px;">
-<a href="${esc(href)}" style="display:inline-block;padding:13px 24px;font-size:15px;color:#ffffff;text-decoration:none;">${esc(label)} &rarr;</a>
+<a href="${esc(href)}" style="display:inline-block;padding:14px 26px;font-size:15px;font-weight:500;color:#ffffff;text-decoration:none;font-family:${FONT};">${esc(label)} &rarr;</a>
 </td></tr></table>`;
 
 /** Key/value rows in a soft panel. */

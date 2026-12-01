@@ -2,6 +2,7 @@
 
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
+import { notifyChange } from "@/lib/live";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { verifySession } from "@/lib/dal";
 import { num, round } from "@/lib/calc";
@@ -20,8 +21,10 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DUPLICATE_KEY = 11000;
 const CI = { locale: "en", strength: 2 };
 
-function refresh() {
+/** Re-renders pages here and tells every open page for this owner to refresh. */
+function refresh(ownerId) {
   revalidatePath("/", "layout");
+  notifyChange(ownerId);
 }
 
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -82,7 +85,7 @@ export async function savePayout(prevState, formData) {
   } else {
     await payouts.insertOne({ id: await nextId("payouts"), owner_id: userId, ...fields, created_at: nowStamp() });
   }
-  refresh();
+  refresh(userId);
   return { ok: true, at: Date.now() };
 }
 
@@ -90,7 +93,7 @@ export async function deletePayout(id) {
   const { userId } = await verifySession();
   const { payouts } = await collections();
   const res = await payouts.deleteOne({ id: num(id), owner_id: userId, signature: { $exists: false } });
-  refresh();
+  refresh(userId);
   return res.deletedCount ? { ok: true } : { ok: false, message: "Signed payouts are kept as proof and can't be deleted." };
 }
 
@@ -127,7 +130,7 @@ export async function requestSignature(id, { renew = false } = {}) {
     });
     if (res.ok) emailedAt = nowStamp();
   }
-  refresh();
+  refresh(userId);
   return { ok: true, token, email: member.email, emailedAt, mail: mailEnabled() };
 }
 
@@ -139,7 +142,7 @@ export async function emailSignLink(id) {
   if (!payout) return { ok: false, message: "Make a signing link first." };
   if (!mailEnabled()) return { ok: false, message: "Email isn't set up on the server yet." };
   const res = await emailSignRequest({ payout, ownerName: await ownerName(userId), origin: await requestOrigin() });
-  refresh();
+  refresh(userId);
   return res.ok ? { ok: true, emailedAt: nowStamp() } : { ok: false, message: res.error };
 }
 
@@ -150,7 +153,7 @@ export async function cancelSignature(id) {
     { id: num(id), owner_id: userId, signature: { $exists: false } },
     { $unset: { sign_token: "", recipient_email: "", sign_requested_at: "" } },
   );
-  refresh();
+  refresh(userId);
   return { ok: true };
 }
 
@@ -219,7 +222,7 @@ export async function saveMember(prevState, formData) {
     emailed = res.ok;
   }
 
-  refresh();
+  refresh(userId);
   return { ok: true, at: Date.now(), holder, email, password, emailed, mail: mailEnabled() };
 }
 
@@ -232,7 +235,7 @@ export async function removeMemberLogin(holderName) {
     { $set: { has_login: false, password_hash: null, must_change_password: false, updated_at: nowStamp() } },
     { collation: CI },
   );
-  refresh();
+  refresh(userId);
   return { ok: true };
 }
 
@@ -256,6 +259,6 @@ export async function deletePerson(holderName) {
     member_entries.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
     members.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
   ]);
-  refresh();
+  refresh(userId);
   return { ok: true, payouts: p.deletedCount, logins: m.deletedCount };
 }

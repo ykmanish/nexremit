@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { notifyChange } from "@/lib/live";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { verifySession, todayIST } from "@/lib/dal";
 import { num, round } from "@/lib/calc";
@@ -13,8 +14,10 @@ import { isMoveKind, volumeTotals } from "@/lib/volume";
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const CI = { locale: "en", strength: 2 };
 
-function refresh() {
+/** Re-renders pages here and tells every open page for this owner to refresh. */
+function refresh(ownerId) {
   revalidatePath("/", "layout");
+  notifyChange(ownerId);
 }
 
 async function ownerName(userId) {
@@ -62,7 +65,7 @@ export async function addInvestor(prevState, formData) {
       created_at: nowStamp(),
     });
   }
-  refresh();
+  refresh(userId);
   return { ok: true, name };
 }
 
@@ -103,7 +106,7 @@ export async function saveMove(prevState, formData) {
   } else {
     await volume_moves.insertOne({ id: await nextId("volume_moves"), owner_id: userId, ...fields, created_at: nowStamp() });
   }
-  refresh();
+  refresh(userId);
   return { ok: true, at: Date.now() };
 }
 
@@ -111,7 +114,7 @@ export async function deleteMove(id) {
   const { userId } = await verifySession();
   const { volume_moves } = await collections();
   const res = await volume_moves.deleteOne({ id: num(id), owner_id: userId, signature: { $exists: false } });
-  refresh();
+  refresh(userId);
   return res.deletedCount ? { ok: true } : { ok: false, message: "Signed records are kept as proof and can't be deleted." };
 }
 
@@ -142,7 +145,7 @@ export async function requestMoveSignature(id, { renew = false } = {}) {
     });
     if (res.ok) emailedAt = nowStamp();
   }
-  refresh();
+  refresh(userId);
   return { ok: true, token, email: member.email, emailedAt, mail: mailEnabled() };
 }
 
@@ -153,7 +156,7 @@ export async function emailMoveSignLink(id) {
   if (!move) return { ok: false, message: "Make a signing link first." };
   if (!mailEnabled()) return { ok: false, message: "Email isn't set up on the server yet." };
   const res = await emailMoveRequest({ move, ownerName: await ownerName(userId), origin: await requestOrigin() });
-  refresh();
+  refresh(userId);
   return res.ok ? { ok: true, emailedAt: nowStamp() } : { ok: false, message: res.error };
 }
 
@@ -164,6 +167,6 @@ export async function cancelMoveSignature(id) {
     { id: num(id), owner_id: userId, signature: { $exists: false } },
     { $unset: { sign_token: "", recipient_email: "", sign_requested_at: "", sign_emailed_at: "" } },
   );
-  refresh();
+  refresh(userId);
   return { ok: true };
 }

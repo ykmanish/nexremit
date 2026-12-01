@@ -27,6 +27,7 @@ import { Logo } from "@/components/brand";
 import { ThemeToggle, setTheme, useTheme } from "@/components/theme-toggle";
 import { useMounted } from "@/components/popover";
 import { cn } from "@/components/ui";
+import { LiveUpdates } from "@/components/live-updates";
 
 /**
  * Every page in the app. `title`/`subtitle` head the navbar, `short` is the
@@ -449,6 +450,7 @@ export function AppShell({ children, workspace, sidebarUser, bell, user, greetin
   return (
     <ShellActions.Provider value={registry}>
       <div className="min-h-dvh lg:flex">
+        <LiveUpdates />
         {/* Desktop sidebar */}
         <div className="hidden shrink-0 lg:sticky lg:top-0 lg:block lg:h-dvh lg:py-3 lg:pl-3">
           <aside className="card h-full w-[256px] rounded-[24px] bg-card">

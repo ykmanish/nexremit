@@ -6,8 +6,8 @@ export default function PortalLayout({ children }) {
   return (
     <PortalShell
       user={
-        <Suspense fallback={<span className="skeleton block size-9 rounded-full" />}>
-          <MemberChip />
+        <Suspense fallback={<span className="skeleton block h-14 rounded-2xl" />}>
+          <MemberChip variant="sidebar" />
         </Suspense>
       }
     >

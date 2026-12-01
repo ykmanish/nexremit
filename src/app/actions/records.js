@@ -1,14 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { notifyChange } from "@/lib/live";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { todayIST, verifySession } from "@/lib/dal";
 import { DEFAULT_FREE_LIMIT, eurFromInr, financialYear, inrFromUsdt, num, round, usdtFromEur } from "@/lib/calc";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-function refreshAll() {
+/** Re-renders pages here and tells every open page for this owner to refresh. */
+function refreshAll(ownerId) {
   revalidatePath("/", "layout");
+  notifyChange(ownerId);
 }
 
 async function ownsAccount(userId, accountId) {
@@ -50,7 +53,7 @@ export async function saveAccount(prevState, formData) {
   } else {
     await accounts.insertOne({ id: await nextId("accounts"), user_id: userId, ...fields, created_at: nowStamp() });
   }
-  refreshAll();
+  refreshAll(userId);
   return { ok: true, at: Date.now() };
 }
 
@@ -62,7 +65,7 @@ export async function setLimitExhausted(accountId, exhausted) {
     { id: num(accountId), user_id: userId },
     { $set: { limit_exhausted: exhausted ? 1 : 0, limit_fy: fy } },
   );
-  refreshAll();
+  refreshAll(userId);
   return { ok: true };
 }
 
@@ -74,7 +77,7 @@ export async function deleteAccount(accountId) {
     return { ok: false, message: `This account has ${used} record${used > 1 ? "s" : ""}. Delete those first.` };
   }
   await accounts.deleteOne({ id: num(accountId), user_id: userId });
-  refreshAll();
+  refreshAll(userId);
   return { ok: true };
 }
 
@@ -125,7 +128,7 @@ export async function createRecord(prevState, formData) {
     completed_at: null,
   });
 
-  refreshAll();
+  refreshAll(userId);
   return { ok: true, id, at: Date.now() };
 }
 
@@ -166,7 +169,7 @@ export async function completeRecord(prevState, formData) {
     },
   );
 
-  refreshAll();
+  refreshAll(userId);
   return { ok: true, at: Date.now() };
 }
 
@@ -208,7 +211,7 @@ export async function recordProfit(prevState, formData) {
     },
   );
 
-  refreshAll();
+  refreshAll(userId);
   return { ok: true, at: Date.now() };
 }
 
@@ -223,7 +226,7 @@ export async function markTdsOnly(id) {
     { id: num(id), user_id: userId, status: "in_progress" },
     { $set: { status: "tds_marked", completed_at: nowStamp() } },
   );
-  refreshAll();
+  refreshAll(userId);
   return res.modifiedCount ? { ok: true } : { ok: false, message: "This record is no longer in progress." };
 }
 
@@ -244,7 +247,7 @@ export async function reopenRecord(id) {
       },
     },
   );
-  refreshAll();
+  refreshAll(userId);
   return { ok: true };
 }
 
@@ -252,6 +255,6 @@ export async function deleteRecord(id) {
   const { userId } = await verifySession();
   const { transactions } = await collections();
   await transactions.deleteOne({ id: num(id), user_id: userId });
-  refreshAll();
+  refreshAll(userId);
   return { ok: true };
 }
