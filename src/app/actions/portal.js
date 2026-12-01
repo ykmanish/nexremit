@@ -4,7 +4,8 @@ import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { collections, nowStamp } from "@/lib/mongo";
+import { collections, nextId, nowStamp } from "@/lib/mongo";
+import { isEntryKind, isMonth } from "@/lib/ledger";
 import { currentMember } from "@/lib/portal";
 import { deleteSession } from "@/lib/session";
 import { makeSignature } from "@/lib/signing";
@@ -126,4 +127,52 @@ export async function signPayout(prevState, formData) {
 export async function memberLogout() {
   await deleteSession();
   redirect("/login");
+}
+
+/* ───────── Monthly card charges and money sent ───────── */
+
+const toAmount = (v) => {
+  const n = Number(String(v ?? "").replace(/[,\s₹]/g, ""));
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+};
+
+/** Adds a card charge or a transfer for a month. Only the signed-in person can add their own. */
+export async function addEntry(prevState, formData) {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  if (member.must_change_password) redirect("/portal/password");
+  const kind = String(formData.get("kind") ?? "");
+  const month = String(formData.get("month") ?? "");
+  const amount = toAmount(formData.get("amount"));
+  const note = String(formData.get("note") ?? "").trim().slice(0, 200);
+
+  const errors = {};
+  if (!isEntryKind(kind)) return { message: "Something went wrong. Reload and try again." };
+  if (!isMonth(month)) errors.month = "Pick the month.";
+  if (!(amount > 0)) errors.amount = "Enter an amount more than zero.";
+  if (Object.keys(errors).length) return { errors };
+
+  const { member_entries } = await collections();
+  await member_entries.insertOne({
+    id: await nextId("member_entries"),
+    owner_id: member.owner_id,
+    member_id: member.id,
+    holder_name: member.holder_name,
+    kind,
+    month,
+    amount,
+    note: note || null,
+    created_at: nowStamp(),
+  });
+  revalidatePath("/", "layout");
+  return { ok: true, at: Date.now() };
+}
+
+export async function deleteEntry(id) {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  const { member_entries } = await collections();
+  const res = await member_entries.deleteOne({ id: Number(id), owner_id: member.owner_id, member_id: member.id });
+  revalidatePath("/", "layout");
+  return res.deletedCount ? { ok: true } : { ok: false, message: "Entry not found." };
 }

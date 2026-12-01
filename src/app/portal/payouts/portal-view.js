@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, FileDown, HandCoins, Hourglass, KeyRound, Loader2, ShieldCheck } from "lucide-react";
+import { ArrowRight, FileDown, HandCoins, Hourglass, Loader2, ShieldCheck } from "lucide-react";
 import { date, inr, inrCompact } from "@/lib/format";
 import { payoutKind, payoutTotals } from "@/lib/payouts";
 import { downloadPdf } from "@/lib/download";
@@ -59,7 +59,7 @@ function Amounts({ p }) {
   );
 }
 
-export function PortalView({ name, email, ownerName, payouts }) {
+export function PortalView({ email, ownerName, payouts }) {
   const t = payoutTotals(payouts);
   const pending = payouts.filter((p) => p.status === "awaiting");
   const signed = payouts.filter((p) => p.status === "signed");
@@ -68,15 +68,10 @@ export function PortalView({ name, email, ownerName, payouts }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[13px] text-muted">Payouts from {ownerName}</p>
-          <h1 className="font-display text-[30px] leading-tight tracking-[-0.02em] text-ink sm:text-[36px]">Hello, {name.split(" ")[0]}</h1>
+          <p className="text-[13px] text-muted">EMI and profit from {ownerName}</p>
+          <h1 className="font-display text-[30px] leading-tight tracking-[-0.02em] text-ink sm:text-[36px]">Payouts</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link href="/portal/password" className={buttonClass("ghost", "sm")}>
-            <KeyRound size={14} /> Change password
-          </Link>
-          {payouts.length ? <PdfButton url="/api/payouts/pdf" label="Full statement" variant="outline" /> : null}
-        </div>
+        {payouts.length ? <PdfButton url="/api/payouts/pdf" label="Full statement" variant="outline" /> : null}
       </div>
 
       <Card className="p-0">

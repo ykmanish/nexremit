@@ -249,10 +249,56 @@ export async function deletePerson(holderName) {
   if (stillHasAccounts) {
     return { ok: false, message: `Delete ${name}'s remittance accounts first.` };
   }
-  const [p, m] = await Promise.all([
+  const { member_entries } = await collections();
+  const [p, , m] = await Promise.all([
     payouts.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
+    member_entries.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
     members.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
   ]);
   refresh();
   return { ok: true, payouts: p.deletedCount, logins: m.deletedCount };
+}
+
+/**
+ * Sets how much a person has invested with you (their volume). Keeps every
+ * change in a history so both of you can see when it moved.
+ */
+export async function setVolume(prevState, formData) {
+  const { userId } = await verifySession();
+  const holderInput = String(formData.get("holder_name") ?? "").trim();
+  const raw = String(formData.get("volume") ?? "").trim();
+  const volume = num(raw);
+  const note = String(formData.get("note") ?? "").trim().slice(0, 200);
+
+  const holder = holderInput ? await knownHolder(userId, holderInput) : null;
+  const errors = {};
+  if (!holder) errors.holder_name = "Pick a person from your remittance accounts.";
+  if (!raw || volume < 0) errors.volume = "Enter the amount they've invested (0 or more).";
+  if (Object.keys(errors).length) return { ok: false, errors };
+
+  const { members } = await collections();
+  const at = new Date().toISOString();
+  const entry = { amount: round(volume, 2), note: note || null, at };
+  const existing = await members.findOne({ owner_id: userId, holder_name: holder }, { collation: CI, projection: { _id: 0, id: 1 } });
+  if (existing) {
+    await members.updateOne(
+      { id: existing.id },
+      { $set: { volume: entry.amount, volume_note: entry.note, volume_updated_at: at }, $push: { volume_history: { $each: [entry], $position: 0, $slice: 50 } } },
+    );
+  } else {
+    // No login yet: keep the volume on a person record without one.
+    await members.insertOne({
+      id: await nextId("members"),
+      owner_id: userId,
+      holder_name: holder,
+      has_login: false,
+      volume: entry.amount,
+      volume_note: entry.note,
+      volume_updated_at: at,
+      volume_history: [entry],
+      created_at: nowStamp(),
+    });
+  }
+  refresh();
+  return { ok: true, at: Date.now() };
 }

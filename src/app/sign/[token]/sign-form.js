@@ -124,7 +124,7 @@ export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
           <p className="mt-4 inline-block rounded-xl bg-surface-3 px-3 py-2 font-display text-[16px] tracking-wider text-ink">{state.code}</p>
           <p className="mt-1 text-[12px] text-muted">Verification code</p>
           <div className="mt-6 flex justify-center">
-            <Link href="/portal" className={buttonClass("ink")}>
+            <Link href="/portal/payouts" className={buttonClass("ink")}>
               Go to my payouts
             </Link>
           </div>

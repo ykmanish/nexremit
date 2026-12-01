@@ -68,7 +68,7 @@ async function Content({ params }) {
         tone="mint"
         title="Signed"
         body={`You signed this payout of ${date(p.pay_date)} as ${p.signature.email}. Verification code ${p.signature.code}.`}
-        action={<Link href="/portal" className={buttonClass("ink")}>Go to my payouts</Link>}
+        action={<Link href="/portal/payouts" className={buttonClass("ink")}>Go to my payouts</Link>}
       />
     );
   }

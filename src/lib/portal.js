@@ -62,3 +62,24 @@ export const getOwnerName = cache(async (ownerId) => {
   const u = await users.findOne({ id: ownerId }, { projection: { _id: 0, name: 1 } });
   return u?.name ?? "Nexarrow Remit";
 });
+
+/** This member's monthly card charges and money sent, newest month first. */
+export const getMemberEntries = cache(async (member) => {
+  const { member_entries } = await collections();
+  return member_entries
+    .find({ owner_id: member.owner_id, member_id: member.id }, NO_ID)
+    .sort({ month: -1, id: -1 })
+    .toArray();
+});
+
+/** Everything the portal pages show for the signed-in person. */
+export async function getPortalData(next) {
+  const member = await requireMember(next);
+  const [payouts, entries, ownerName] = await Promise.all([
+    getMemberPayouts(member),
+    getMemberEntries(member),
+    getOwnerName(member.owner_id),
+  ]);
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  return { member, payouts, entries, ownerName, today };
+}

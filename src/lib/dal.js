@@ -86,3 +86,10 @@ export const getPayouts = cache(async () => {
   const { payouts } = await collections();
   return payouts.find({ owner_id: userId }, NO_ID).sort({ pay_date: -1, id: -1 }).toArray();
 });
+
+/** Every person's monthly card charges and money sent (for the Investors page). */
+export const getMemberEntries = cache(async () => {
+  const { userId } = await verifySession();
+  const { member_entries } = await collections();
+  return member_entries.find({ owner_id: userId }, NO_ID).sort({ month: -1, id: -1 }).toArray();
+});

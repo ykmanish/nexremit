@@ -3,7 +3,7 @@ import { jwtVerify } from "jose";
 
 const SESSION_COOKIE = "nx_session";
 // Owner pages.
-const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts", "/reports", "/payouts"];
+const PROTECTED = ["/dashboard", "/records", "/transactions", "/analysis", "/accounts", "/reports", "/payouts", "/investors"];
 // Pages for the people the owner pays.
 const PORTAL = ["/portal"];
 const AUTH_PAGES = ["/login", "/signup"];

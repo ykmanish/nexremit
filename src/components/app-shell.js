@@ -12,6 +12,7 @@ import {
   CornerDownLeft,
   FilePlus2,
   HandCoins,
+  PiggyBank,
   Hourglass,
   Landmark,
   LayoutDashboard,
@@ -84,6 +85,13 @@ export const NAV = [
     subtitle: "EMI and profit you pay each person, signed by them",
     tagline: "EMI and profit, signed by each person",
     cta: { label: "Add payout", action: "add-payout" },
+  },
+  {
+    href: "/investors",
+    label: "Investors",
+    icon: PiggyBank,
+    subtitle: "Each person's volume, the money they send you and their card charges",
+    tagline: "volume, money sent and card charges",
   },
   {
     href: "/reports",
