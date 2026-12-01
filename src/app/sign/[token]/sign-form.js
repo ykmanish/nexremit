@@ -5,8 +5,6 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import { Eraser, Loader2, Mail, PenLine, ShieldCheck } from "lucide-react";
 import { signPayout } from "@/app/actions/portal";
-import { date, inr } from "@/lib/format";
-import { payoutKind } from "@/lib/payouts";
 import { Card, Field, IconTile, buttonClass, cn, inputClass } from "@/components/ui";
 
 /**
@@ -106,7 +104,11 @@ function SignaturePad({ onChange, invalid }) {
   );
 }
 
-export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
+/**
+ * The signing form for any document. `doc` describes it:
+ * { kicker, title, rows: [[label, value]], extra, confirm, done, back: { href, label }, button }
+ */
+export function SignForm({ token, doc, email, defaultName }) {
   const [signature, setSignature] = useState("");
   const [agree, setAgree] = useState(false);
   const [state, action, pending] = useActionState(signPayout, null);
@@ -118,14 +120,12 @@ export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
         <Card className="mx-auto max-w-[520px] p-7 text-center">
           <IconTile icon={ShieldCheck} tone="mint" size="lg" className="mx-auto" />
           <h1 className="mt-5 font-display text-[26px] leading-tight text-ink">Signed. Thank you!</h1>
-          <p className="mt-2 text-[14px] text-muted">
-            You confirmed receiving {inr(p.total)} on {date(p.pay_date)}. It&apos;s now in your signed records.
-          </p>
+          <p className="mt-2 text-[14px] text-muted">{doc.done}</p>
           <p className="mt-4 inline-block rounded-xl bg-surface-3 px-3 py-2 font-display text-[16px] tracking-wider text-ink">{state.code}</p>
-          <p className="mt-1 text-[12px] text-muted">Verification code</p>
+          <p className="mt-1 text-[12px] text-muted">Verification code · a stamped copy is on its way to your email</p>
           <div className="mt-6 flex justify-center">
-            <Link href="/portal/payouts" className={buttonClass("ink")}>
-              Go to my payouts
+            <Link href={doc.back.href} className={buttonClass("ink")}>
+              {doc.back.label}
             </Link>
           </div>
         </Card>
@@ -135,29 +135,18 @@ export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
 
   return (
     <Card className="mx-auto max-w-[640px] p-6 sm:p-8">
-      <p className="text-[13px] text-muted">Payment receipt #{p.id} from {ownerName}</p>
-      <h1 className="mt-1 font-display text-[28px] leading-tight tracking-[-0.02em] text-ink sm:text-[32px]">Confirm you received {inr(p.total)}</h1>
+      <p className="text-[13px] text-muted">{doc.kicker}</p>
+      <h1 className="mt-1 font-display text-[28px] leading-tight tracking-[-0.02em] text-ink sm:text-[32px]">{doc.title}</h1>
 
-      <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line text-[13px] sm:grid-cols-4">
-        {[
-          ["Date paid", date(p.pay_date)],
-          ["Covers", payoutKind(p)],
-          ["EMI", p.emi_amount > 0 ? inr(p.emi_amount, { decimals: true }) : "—"],
-          ["Profit", p.profit_amount > 0 ? inr(p.profit_amount, { decimals: true }) : "—"],
-        ].map(([k, v]) => (
+      <dl className={cn("mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-line bg-line text-[13px]", doc.rows.length >= 4 && "sm:grid-cols-4")}>
+        {doc.rows.map(([k, v]) => (
           <div key={k} className="bg-surface px-4 py-3">
             <dt className="text-muted">{k}</dt>
             <dd className="mt-0.5 text-[15px] text-ink tabular">{v}</dd>
           </div>
         ))}
       </dl>
-      {p.reference || p.notes ? (
-        <p className="mt-3 text-[13px] text-muted">
-          {p.reference ? `Reference ${p.reference}` : ""}
-          {p.reference && p.notes ? " · " : ""}
-          {p.notes ?? ""}
-        </p>
-      ) : null}
+      {doc.extra ? <p className="mt-3 text-[13px] text-muted">{doc.extra}</p> : null}
 
       <form action={action} className="mt-7 flex flex-col gap-5" noValidate>
         <input type="hidden" name="token" value={token} />
@@ -174,10 +163,7 @@ export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
 
         <label className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border p-4", errors.agree ? "border-bad/60" : "border-line", "bg-surface-2")}>
           <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="mt-0.5 size-4 accent-[var(--ink)]" />
-          <span className="text-[13px] text-ink-soft">
-            I confirm I received <span className="text-ink">{inr(p.total, { decimals: true })}</span> ({payoutKind(p)}) from {ownerName} on{" "}
-            {date(p.pay_date)}, and that I&apos;m signing this myself.
-          </span>
+          <span className="text-[13px] text-ink-soft">{doc.confirm}</span>
         </label>
         {errors.agree ? <p className="-mt-3 text-[12px] text-bad">{errors.agree}</p> : null}
 
@@ -193,7 +179,7 @@ export function SignForm({ token, payout: p, ownerName, email, defaultName }) {
 
         <button type="submit" disabled={pending} className={buttonClass("ink", "lg", "w-full")}>
           {pending ? <Loader2 size={18} className="animate-spin" /> : <PenLine size={18} />}
-          Sign receipt
+          {doc.button ?? "Sign"}
         </button>
       </form>
     </Card>

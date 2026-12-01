@@ -192,3 +192,94 @@ export function signedEmail({ forOwner, ownerName, payout: p, verifyUrl, emailVe
     }),
   };
 }
+
+/* ───────── Volume movements (money in / returned) ───────── */
+
+const moveWords = (m) =>
+  m.kind === "return"
+    ? { eyebrow: "Volume returned", what: "returned to you", title: `Confirm you got ${inr(m.amount)} back`, tone: ["#fdebe3", "#a8391a"] }
+    : { eyebrow: "Investment received", what: "received as your investment", title: `Confirm you invested ${inr(m.amount)}`, tone: ["#e8eefb", "#2a56a8"] };
+
+const amountTile = (label, value, [bg, fg]) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;"><tr><td style="background:${bg};border-radius:14px;padding:14px 16px;"><div style="font-size:12px;color:${fg};opacity:.85;">${label}</div><div style="margin-top:4px;font-size:24px;letter-spacing:-0.02em;color:${fg};">${value}</div></td></tr></table>`;
+
+export function moveRequestEmail({ name, ownerName, move: m, url, email, balanceAfter }) {
+  const w = moveWords(m);
+  return {
+    subject: `Please sign: ${inr(m.amount)} ${m.kind === "return" ? "returned" : "invested"} on ${dateLong(m.date)}`,
+    text: `Hi ${name},
+
+${ownerName} recorded ${inr(m.amount)} ${w.what} on ${dateLong(m.date)}. Please confirm by signing:
+${url}
+
+Log in with ${email} to sign.`,
+    html: layout({
+      preheader: `${ownerName} recorded ${inr(m.amount)} ${w.what}. Please sign to confirm.`,
+      eyebrow: w.eyebrow,
+      title: w.title,
+      intro: `Hi ${esc(name)}, ${esc(ownerName)} recorded this on your investment. Please check it and sign.`,
+      body: `${amountTile(m.kind === "return" ? "Returned to you" : "Invested", inr(m.amount), w.tone)}
+${facts([
+  ["Date", esc(dateLong(m.date))],
+  ["Type", m.kind === "return" ? "Volume returned" : "Money in"],
+  balanceAfter != null ? ["Your volume after this", esc(inr(balanceAfter))] : null,
+  m.note ? ["Note", esc(m.note)] : null,
+])}
+${button(url, "Review and sign")}
+<p style="margin:18px 0 0;font-size:13px;color:${MUTE};">Only you can sign: log in with ${esc(email)}.</p>`,
+    }),
+  };
+}
+
+export function moveSignedEmail({ forOwner, ownerName, move: m, verifyUrl, emailVerifiedAt }) {
+  const sig = m.signature;
+  const isReturn = m.kind === "return";
+  const what = isReturn ? `got ${inr(m.amount)} back` : `invested ${inr(m.amount)}`;
+  const title = forOwner ? `${m.holder_name} signed: ${what}` : `You signed: ${what}`;
+  const certificate = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;border:1px solid ${LINE};border-radius:18px;">
+<tr><td style="padding:18px 18px 6px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+    <td style="font-size:13px;color:${MUTE};">Certificate of signature</td>
+    <td align="right"><span style="display:inline-block;border:2px solid #1d6f45;color:#1d6f45;border-radius:999px;padding:4px 12px;font-size:12px;letter-spacing:.12em;">SIGNED &#10003;</span></td>
+  </tr></table>
+  <div style="margin-top:8px;font-size:22px;letter-spacing:.08em;color:${INK};font-family:Menlo,Consolas,monospace;">${esc(sig.code)}</div>
+</td></tr>
+<tr><td style="padding:0 6px 6px;">${facts([
+    ["Investor", esc(m.holder_name)],
+    [isReturn ? "Returned by" : "Received by", esc(ownerName)],
+    ["Type", isReturn ? "Volume returned" : "Money in"],
+    ["Amount", esc(inr(m.amount, { decimals: true }))],
+    ["Date", esc(dateLong(m.date))],
+    ["Signed by", esc(sig.name)],
+    ["Verified email", esc(sig.email)],
+    emailVerifiedAt ? ["Email confirmed by code", esc(istStamp(emailVerifiedAt))] : null,
+    ["Timestamp", esc(istStamp(sig.at))],
+  ])}</td></tr>
+<tr><td style="padding:6px 18px 18px;font-size:11px;line-height:1.5;color:${MUTE};word-break:break-all;">Fingerprint ${esc(sig.hash)}</td></tr>
+</table>`;
+  return {
+    subject: forOwner ? `Signed: ${m.holder_name} ${what}` : `Your signed record: ${what}`,
+    text: `${title}
+
+Investor: ${m.holder_name}
+Type: ${isReturn ? "Volume returned" : "Money in"}
+Amount: ${inr(m.amount)}
+Date: ${dateLong(m.date)}
+Signed by: ${sig.name} (${sig.email})
+Timestamp: ${istStamp(sig.at)}
+Verification code: ${sig.code}
+Verify: ${verifyUrl}
+
+The stamped certificate PDF is attached.`,
+    html: layout({
+      preheader: `${sig.name} signed at ${istStamp(sig.at)} · code ${sig.code}`,
+      eyebrow: "Signed",
+      title,
+      intro: forOwner
+        ? `${esc(m.holder_name)} confirmed this movement on their investment. The stamped certificate is attached.`
+        : `Thanks, ${esc(m.holder_name)}. Here's your stamped certificate. Keep it for your records.`,
+      body: `${amountTile(isReturn ? "Returned" : "Invested", inr(m.amount), moveWords(m).tone)}${certificate}${button(verifyUrl, "Verify this signature")}`,
+      footerNote: "Anyone can check the code on the verify page; it shows if anything changed after signing.",
+    }),
+  };
+}

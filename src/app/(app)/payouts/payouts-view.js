@@ -36,7 +36,7 @@ import { DatePicker } from "@/components/date-picker";
 const sameName = (a, b) => a.toLowerCase() === b.toLowerCase();
 const signLink = (token) => `${window.location.origin}/sign/${token}`;
 
-function useCopy() {
+export function useCopy() {
   const [copied, setCopied] = useState(null);
   const copy = async (text, key = "x") => {
     try {
@@ -212,7 +212,7 @@ function PayoutForm({ payout, holders, today, onDone }) {
 
 /* ───────── Login for a person ───────── */
 
-function MemberForm({ holder, member, onDone }) {
+export function MemberForm({ holder, member, onDone }) {
   const [reset, setReset] = useState(false);
   const [copied, copy] = useCopy();
   const [state, action, pending] = useActionState(saveMember, null);

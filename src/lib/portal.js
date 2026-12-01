@@ -72,14 +72,25 @@ export const getMemberEntries = cache(async (member) => {
     .toArray();
 });
 
+/** This person's volume movements (money in / returned), newest first. */
+export const getMemberMoves = cache(async (member) => {
+  const { volume_moves } = await collections();
+  return volume_moves
+    .find({ owner_id: member.owner_id, holder_name: member.holder_name }, { projection: { _id: 0, "signature.image": 0 } })
+    .collation({ locale: "en", strength: 2 })
+    .sort({ date: -1, id: -1 })
+    .toArray();
+});
+
 /** Everything the portal pages show for the signed-in person. */
 export async function getPortalData(next) {
   const member = await requireMember(next);
-  const [payouts, entries, ownerName] = await Promise.all([
+  const [payouts, entries, moves, ownerName] = await Promise.all([
     getMemberPayouts(member),
     getMemberEntries(member),
+    getMemberMoves(member),
     getOwnerName(member.owner_id),
   ]);
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
-  return { member, payouts, entries, ownerName, today };
+  return { member, payouts, entries, moves, ownerName, today };
 }

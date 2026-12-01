@@ -34,32 +34,42 @@ export function tempPassword() {
 
 export const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
-/** The fields a signature covers, in a fixed order. */
-function canonical(payout, sig) {
+/** The fields a signature covers, in a fixed order. `type` is "payout" or "volume". */
+function canonical(doc, sig, type = "payout") {
+  const signer = [sig.member_id, sig.email, sig.name, sig.at, sig.image_sha256];
+  if (type === "volume") {
+    return JSON.stringify([
+      "nexarrow-remit/volume-signature/v1",
+      doc.id,
+      doc.owner_id,
+      doc.holder_name,
+      doc.kind,
+      doc.date,
+      Number(doc.amount) || 0,
+      doc.note ?? "",
+      ...signer,
+    ]);
+  }
   return JSON.stringify([
     "nexarrow-remit/payout-signature/v1",
-    payout.id,
-    payout.owner_id,
-    payout.holder_name,
-    payout.pay_date,
-    Number(payout.emi_amount) || 0,
-    Number(payout.profit_amount) || 0,
-    payout.reference ?? "",
-    payout.notes ?? "",
-    sig.member_id,
-    sig.email,
-    sig.name,
-    sig.at,
-    sig.image_sha256,
+    doc.id,
+    doc.owner_id,
+    doc.holder_name,
+    doc.pay_date,
+    Number(doc.emi_amount) || 0,
+    Number(doc.profit_amount) || 0,
+    doc.reference ?? "",
+    doc.notes ?? "",
+    ...signer,
   ]);
 }
 
-export function signatureHash(payout, sig) {
-  return crypto.createHmac("sha256", secret()).update(canonical(payout, sig)).digest("hex");
+export function signatureHash(doc, sig, type = "payout") {
+  return crypto.createHmac("sha256", secret()).update(canonical(doc, sig, type)).digest("hex");
 }
 
-/** Builds the stored signature for a payout. */
-export function makeSignature(payout, { member, name, image, ip, ua }) {
+/** Builds the stored signature for a payout or a volume movement. */
+export function makeSignature(doc, { member, name, image, ip, ua }, type = "payout") {
   const sig = {
     member_id: member.id,
     email: member.email,
@@ -70,16 +80,16 @@ export function makeSignature(payout, { member, name, image, ip, ua }) {
     ip: ip || null,
     ua: ua ? String(ua).slice(0, 300) : null,
   };
-  const hash = signatureHash(payout, sig);
+  const hash = signatureHash(doc, sig, type);
   return { ...sig, hash, code: verificationCode(hash) };
 }
 
-/** true when the payout still matches what was signed. */
-export function signatureIntact(payout) {
-  const sig = payout.signature;
+/** true when the document still matches what was signed. */
+export function signatureIntact(doc, type = "payout") {
+  const sig = doc.signature;
   if (!sig) return false;
   if (sha256(sig.image) !== sig.image_sha256) return false;
-  const expected = signatureHash(payout, sig);
+  const expected = signatureHash(doc, sig, type);
   if (typeof sig.hash !== "string" || sig.hash.length !== expected.length) return false;
   return crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(sig.hash));
 }

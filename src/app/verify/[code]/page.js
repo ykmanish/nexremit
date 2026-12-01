@@ -9,7 +9,7 @@ import { getOwnerName } from "@/lib/portal";
 import { PortalFrame } from "@/components/portal-frame";
 import { Card, IconTile, Skeleton } from "@/components/ui";
 
-export const metadata = { title: "Verify a signed payout" };
+export const metadata = { title: "Verify a signature" };
 
 /** m•••r@example.com */
 const maskEmail = (e) => {
@@ -21,28 +21,46 @@ async function Content({ params }) {
   await connection(); // always rendered per request (reads the database)
   const raw = decodeURIComponent((await params).code).toUpperCase().replace(/[^A-F0-9]/g, "");
   const code = raw.length === 12 ? raw.replace(/(.{4})(?=.)/g, "$1-") : null;
-  const { payouts } = await collections();
-  const payout = code ? await payouts.findOne({ "signature.code": code }, { projection: { _id: 0 } }) : null;
+  const { payouts, volume_moves } = await collections();
+  let type = "payout";
+  let payout = code ? await payouts.findOne({ "signature.code": code }, { projection: { _id: 0 } }) : null;
+  if (!payout && code) {
+    type = "volume";
+    payout = await volume_moves.findOne({ "signature.code": code }, { projection: { _id: 0 } });
+  }
 
   if (!payout) {
     return (
       <Card className="mx-auto max-w-[520px] p-7 text-center">
         <IconTile icon={CircleAlert} tone="peach" size="lg" className="mx-auto" />
-        <h1 className="mt-5 font-display text-[24px] text-ink">No signed payout with this code</h1>
+        <h1 className="mt-5 font-display text-[24px] text-ink">No signed record with this code</h1>
         <p className="mt-2 text-[14px] text-muted">Check the code on the receipt. It looks like A1B2-C3D4-E5F6.</p>
       </Card>
     );
   }
 
-  const intact = signatureIntact(payout);
+  const intact = signatureIntact(payout, type);
   const ownerName = await getOwnerName(payout.owner_id);
   const sig = payout.signature;
+  const isReturn = payout.kind === "return";
+  const head =
+    type === "payout"
+      ? [
+          ["Paid by", ownerName],
+          ["Paid to", payout.holder_name],
+          ["Date paid", date(payout.pay_date)],
+          ["Covers", payoutKind(payout)],
+          ["Amount", inr(payoutTotal(payout), { decimals: true })],
+        ]
+      : [
+          ["Investor", payout.holder_name],
+          [isReturn ? "Returned by" : "Received by", ownerName],
+          ["Type", isReturn ? "Volume returned" : "Money in"],
+          ["Date", date(payout.date)],
+          ["Amount", inr(payout.amount, { decimals: true })],
+        ];
   const rows = [
-    ["Paid by", ownerName],
-    ["Paid to", payout.holder_name],
-    ["Date paid", date(payout.pay_date)],
-    ["Covers", payoutKind(payout)],
-    ["Amount", inr(payoutTotal(payout), { decimals: true })],
+    ...head,
     ["Signed by", sig.name],
     ["Login email", maskEmail(sig.email)],
     ["Signed at", new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", dateStyle: "medium", timeStyle: "medium" }).format(new Date(sig.at)) + " IST"],
@@ -52,7 +70,7 @@ async function Content({ params }) {
     <Card className="mx-auto max-w-[560px] p-7">
       <div className="text-center">
         <IconTile icon={intact ? ShieldCheck : ShieldX} tone={intact ? "mint" : "rose"} size="lg" className="mx-auto" />
-        <h1 className="mt-5 font-display text-[26px] leading-tight text-ink">{intact ? "Genuine signed payout" : "Changed after signing"}</h1>
+        <h1 className="mt-5 font-display text-[26px] leading-tight text-ink">{intact ? (type === "payout" ? "Genuine signed payout" : "Genuine signed investment record") : "Changed after signing"}</h1>
         <p className="mt-2 text-[14px] text-muted">
           {intact
             ? "This receipt was signed by the person logged in with the email below, and nothing has changed since."

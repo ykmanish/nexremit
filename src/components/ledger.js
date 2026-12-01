@@ -3,7 +3,7 @@
 import { PiggyBank } from "lucide-react";
 import { inr } from "@/lib/format";
 import { ledgerTotals, monthShortName } from "@/lib/ledger";
-import { Card, EmptyState, cn } from "@/components/ui";
+import { EmptyState, cn } from "@/components/ui";
 
 const dateTime = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 export const shortDate = (iso) => (iso ? dateTime.format(new Date(iso)) : "—");
@@ -51,41 +51,5 @@ export function LedgerTable({ rows, sentLabel = "Money sent", emptyBody }) {
         </tfoot>
       </table>
     </div>
-  );
-}
-
-/** Investment volume with when it last changed and its history. */
-export function VolumeCard({ volume, updatedAt, note, history = [], action, by }) {
-  return (
-    <Card className="p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-[13px] text-muted">Investment volume</p>
-          <p className="mt-1 font-display text-[36px] leading-none tracking-[-0.02em] text-ink tabular">
-            {volume != null ? inr(volume) : "Not set"}
-          </p>
-          <p className="mt-2 text-[12px] text-muted">
-            {volume != null ? `Set ${by ? `by ${by} ` : ""}on ${shortDate(updatedAt)}${note ? ` · ${note}` : ""}` : by ? `${by} hasn't set it yet.` : "Set how much this person has invested."}
-          </p>
-        </div>
-        {action}
-      </div>
-      {history.length > 1 ? (
-        <div className="mt-5 border-t border-line pt-4">
-          <p className="mb-2 text-[12px] text-muted">History</p>
-          <ul className="flex flex-col gap-1.5">
-            {history.slice(0, 6).map((h, i) => (
-              <li key={`${h.at}-${i}`} className="flex items-center justify-between gap-3 text-[13px]">
-                <span className="text-ink-soft">
-                  {shortDate(h.at)}
-                  {h.note ? <span className="text-muted"> · {h.note}</span> : null}
-                </span>
-                <span className="text-ink tabular">{inr(h.amount)}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </Card>
   );
 }

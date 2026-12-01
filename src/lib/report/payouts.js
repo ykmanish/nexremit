@@ -70,10 +70,10 @@ function footer(label) {
   return `<div style="width:100%;padding:0 13mm;display:flex;justify-content:space-between;font-family:Aeonik,Manrope,Helvetica,Arial,sans-serif;font-size:8.5px;color:#8a8a8a;-webkit-print-color-adjust:exact;"><style>${fonts()}</style><span>Nexarrow Remit · ${esc(label)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 }
 
-function topBar(crumb, tag) {
+function topBar(crumb, tag, section = "Payouts") {
   return `<header class="top">
   <span class="brand">${MARK}<span>Nexarrow Remit</span></span>
-  <span class="crumbs"><span>Payouts · ${esc(crumb)}</span></span>
+  <span class="crumbs"><span>${esc(section)} · ${esc(crumb)}</span></span>
   <span class="tag"><i></i>${esc(tag)}</span>
 </header>`;
 }
@@ -231,5 +231,52 @@ ${signed.length ? `${heading("Signatures", "good", "each signed with the recipie
     html: shell("Payout statement", body),
     footer: footer(`Payout statement · ${who} · ${rangeText}`),
     filename: `nexarrow-remit_payouts_${slug(holder ?? "all")}_${today}.pdf`,
+  };
+}
+
+/** One volume movement (money in / returned) on one page, signed and stamped. */
+export function buildMoveReceipt({ move: m, ownerName, intact, verifyBase, today, balanceAfter }) {
+  const signed = Boolean(m.signature);
+  const isReturn = m.kind === "return";
+  const label = isReturn ? "Volume returned" : "Money in";
+  const body = `
+${topBar(`Volume #${m.id}`, `${label} certificate`, "Investment")}
+<section class="hero">
+  <div class="who">
+    <span class="avatar">${esc(initials(m.holder_name))}</span>
+    <div><div class="title">${esc(m.holder_name)}</div>
+    <div class="meta">${esc(label)} #${m.id} · ${esc(dateLong(m.date))} · ${isReturn ? `returned by ${esc(ownerName)}` : `received by ${esc(ownerName)}`}</div></div>
+  </div>
+  <div class="stats">${signed ? `<span class="pill green">Signed</span>` : m.sign_token ? `<span class="pill amber">Awaiting signature</span>` : `<span class="pill grey">Not sent</span>`}</div>
+</section>
+<div class="receipt-amounts">
+  ${stat(inr(m.amount, { decimals: true }), isReturn ? "Returned to investor" : "Invested", isReturn ? "bad" : "blue")}
+  ${balanceAfter != null ? stat(inr(balanceAfter, { decimals: true }), "Volume after this", "lime") : ""}
+</div>
+${heading("Details", "blue")}
+<table class="facts">
+  <tr><td>Investor</td><td>${esc(m.holder_name)}</td></tr>
+  <tr><td>${isReturn ? "Returned by" : "Received by"}</td><td>${esc(ownerName)}</td></tr>
+  <tr><td>Type</td><td>${esc(label)}</td></tr>
+  <tr><td>Date</td><td>${esc(dateLong(m.date))}</td></tr>
+  <tr><td>Amount</td><td>${inr(m.amount, { decimals: true })}</td></tr>
+  ${balanceAfter != null ? `<tr><td>Volume after this</td><td>${inr(balanceAfter, { decimals: true })}</td></tr>` : ""}
+  ${m.note ? `<tr><td>Note</td><td>${esc(m.note)}</td></tr>` : ""}
+</table>
+${heading("Acknowledgement", signed ? "good" : "amber", signed ? "signed by the investor" : "")}
+${signed ? `<p class="muted" style="margin:0 0 4px">${esc(m.signature.name)} confirmed ${isReturn ? `receiving ${inr(m.amount, { decimals: true })} back` : `investing ${inr(m.amount, { decimals: true })}`} on ${esc(dateLong(m.date))}, signing in with ${esc(m.signature.email)}.</p>` : ""}
+${signatureBlock(m, { intact, verifyBase })}
+<div class="stamp-row">
+  <div class="note" style="margin:0;flex:1">${INFO}<span>${
+    signed
+      ? "Only the person with this login email could sign. The fingerprint seals the amount, date, type, signer and signature together; any later change shows on the verify page."
+      : "This record hasn't been signed by the investor yet."
+  }</span></div>
+  ${stampSvg({ signed, date: stampDate(signed ? istDay(m.signature.at) : m.date) })}
+</div>`;
+  return {
+    html: shell(`Volume #${m.id}`, body),
+    footer: footer(`${label} #${m.id} · generated ${dateLong(today)}`),
+    filename: `nexarrow-remit_volume-${m.id}_${slug(m.holder_name)}_${m.date}.pdf`,
   };
 }

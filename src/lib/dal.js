@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { NO_ID, collections } from "./mongo";
+import { NO_ID, collections, nextId, nowStamp } from "./mongo";
 import { SESSION_COOKIE, decrypt } from "./session";
 import { breakdown, financialYear, limitUsage } from "./calc";
 
@@ -92,4 +92,34 @@ export const getMemberEntries = cache(async () => {
   const { userId } = await verifySession();
   const { member_entries } = await collections();
   return member_entries.find({ owner_id: userId }, NO_ID).sort({ month: -1, id: -1 }).toArray();
+});
+
+/**
+ * Volume movements (money in / returned). Volumes set the old way, as one
+ * number per person, are turned into an opening "money in" record once.
+ */
+export const getVolumeMoves = cache(async () => {
+  const { userId } = await verifySession();
+  const { members, volume_moves } = await collections();
+  const legacy = await members
+    .find({ owner_id: userId, volume: { $gt: 0 }, volume_migrated: { $ne: true } }, { projection: { _id: 0, id: 1, holder_name: 1, volume: 1, volume_note: 1, volume_updated_at: 1 } })
+    .toArray();
+  for (const m of legacy) {
+    const claimed = await members.updateOne({ id: m.id, volume_migrated: { $ne: true } }, { $set: { volume_migrated: true } });
+    if (!claimed.modifiedCount) continue; // another request did it
+    const day = m.volume_updated_at
+      ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(m.volume_updated_at))
+      : todayIST();
+    await volume_moves.insertOne({
+      id: await nextId("volume_moves"),
+      owner_id: userId,
+      holder_name: m.holder_name,
+      kind: "in",
+      date: day,
+      amount: m.volume,
+      note: m.volume_note || "Opening volume",
+      created_at: nowStamp(),
+    });
+  }
+  return volume_moves.find({ owner_id: userId }, NO_ID).sort({ date: -1, id: -1 }).toArray();
 });

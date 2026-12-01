@@ -4,6 +4,7 @@ import { ArrowRight, CreditCard, Hourglass, Send } from "lucide-react";
 import { getPortalData } from "@/lib/portal";
 import { payoutStatus } from "@/lib/payouts";
 import { ledgerTotals, monthlyLedger } from "@/lib/ledger";
+import { volumeTotals } from "@/lib/volume";
 import { inr, inrCompact } from "@/lib/format";
 import { CardsSkeleton } from "@/components/skeletons";
 import { FadeIn } from "@/components/motion";
@@ -13,7 +14,8 @@ import { Card, StatPill, StatStrip, buttonClass } from "@/components/ui";
 export const metadata = { title: "Overview" };
 
 async function Content() {
-  const { member, payouts, entries, ownerName, today } = await getPortalData("/portal");
+  const { member, payouts, entries, moves, ownerName, today } = await getPortalData("/portal");
+  const v = volumeTotals(moves);
   const rows = monthlyLedger({ payouts, entries });
   const t = ledgerTotals(rows);
   const pending = payouts.filter((p) => payoutStatus(p) === "awaiting");
@@ -29,6 +31,19 @@ async function Content() {
             Hello, {member.holder_name.split(" ")[0]}
           </h1>
         </div>
+
+        {v.awaiting ? (
+          <Link
+            href="/portal/investment"
+            className="flex items-center gap-3 rounded-[20px] bg-warn-bg px-5 py-4 text-warn transition-opacity hover:opacity-90"
+          >
+            <Hourglass size={18} />
+            <span className="flex-1 text-[14px]">
+              {v.awaiting} investment record{v.awaiting === 1 ? " is" : "s are"} waiting for your signature.
+            </span>
+            <ArrowRight size={16} />
+          </Link>
+        ) : null}
 
         {pending.length ? (
           <Link
@@ -52,8 +67,8 @@ async function Content() {
             stats={[
               {
                 label: "Investment volume",
-                value: member.volume != null ? inrCompact(member.volume) : "—",
-                sub: member.volume != null ? `Set by ${ownerName}` : "Not set yet",
+                value: v.count ? inrCompact(v.balance) : "—",
+                sub: v.count ? (v.returned ? `${inrCompact(v.invested)} in · ${inrCompact(v.returned)} returned` : `${inrCompact(v.invested)} invested`) : "Nothing recorded yet",
               },
               { label: "EMI + profit received", value: inrCompact(t.emi + t.profit), sub: `${inrCompact(t.emi)} EMI · ${inrCompact(t.profit)} profit` },
               { label: "Money sent", value: inrCompact(t.sent), pill: <StatPill>{inrCompact(now.sent)} this month</StatPill> },

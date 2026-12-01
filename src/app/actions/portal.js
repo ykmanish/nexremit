@@ -11,7 +11,7 @@ import { deleteSession } from "@/lib/session";
 import { makeSignature } from "@/lib/signing";
 import { safeNext } from "@/lib/next-path";
 import { after } from "next/server";
-import { checkLoginCode, emailSignedCertificate, otpRequired, passwordUnlocked, sendLoginCode } from "@/lib/notify";
+import { checkLoginCode, emailMoveCertificate, emailSignedCertificate, otpRequired, passwordUnlocked, sendLoginCode } from "@/lib/notify";
 import { requestOrigin } from "@/lib/origin";
 
 /** Step 1 of the first login: checks the emailed code, which unlocks the new-password step. */
@@ -77,8 +77,8 @@ export async function changePassword(prevState, formData) {
 }
 
 /**
- * Signs a payout. Only the person the link was made for can sign: the signed-in
- * member must be that payout's member and still use the email it was sent to.
+ * Signs a payout or a volume movement. Only the person the link was made for can
+ * sign: the signed-in member must be its member and still use the email it was sent to.
  */
 export async function signPayout(prevState, formData) {
   const member = await currentMember();
@@ -94,31 +94,36 @@ export async function signPayout(prevState, formData) {
   if (name.length < 2) errors.name = "Type your full name.";
   if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image) || image.length < 800) errors.signature = "Draw your signature in the box.";
   else if (image.length > 400_000) errors.signature = "That signature is too large. Clear it and sign again.";
-  if (!agreed) errors.agree = "Tick the box to confirm you received this payment.";
+  if (!agreed) errors.agree = "Tick the box to confirm.";
   if (Object.keys(errors).length) return { errors };
 
-  const { payouts } = await collections();
-  const payout = await payouts.findOne({ sign_token: token });
-  if (!payout) return { message: "This link is no longer valid. Ask for a new one." };
-  if (payout.signature) return { message: "This payout is already signed." };
-  if (payout.member_id !== member.id || payout.owner_id !== member.owner_id || payout.recipient_email !== member.email) {
-    return { message: "This payout was sent to someone else. Log in with the email it was sent to." };
+  const { payouts, volume_moves } = await collections();
+  let type = "payout";
+  let store = payouts;
+  let doc = await payouts.findOne({ sign_token: token });
+  if (!doc) {
+    type = "volume";
+    store = volume_moves;
+    doc = await volume_moves.findOne({ sign_token: token });
+  }
+  if (!doc) return { message: "This link is no longer valid. Ask for a new one." };
+  if (doc.signature) return { message: "This is already signed." };
+  if (doc.member_id !== member.id || doc.owner_id !== member.owner_id || doc.recipient_email !== member.email) {
+    return { message: "This was sent to someone else. Log in with the email it was sent to." };
   }
 
   const h = await headers();
   const ip = (h.get("x-forwarded-for") ?? "").split(",")[0].trim() || h.get("x-real-ip") || null;
-  const signature = makeSignature(payout, { member, name, image, ip, ua: h.get("user-agent") });
+  const signature = makeSignature(doc, { member, name, image, ip, ua: h.get("user-agent") }, type);
 
   // The token check in the filter makes a double submit sign only once.
-  const res = await payouts.updateOne(
-    { id: payout.id, sign_token: token, signature: { $exists: false } },
-    { $set: { signature, signed_at: nowStamp() } },
-  );
-  if (!res.modifiedCount) return { message: "This payout is already signed." };
+  const res = await store.updateOne({ id: doc.id, sign_token: token, signature: { $exists: false } }, { $set: { signature, signed_at: nowStamp() } });
+  if (!res.modifiedCount) return { message: "This is already signed." };
 
   // The stamped certificate goes to both parties once the response is sent.
   const origin = await requestOrigin();
-  after(() => emailSignedCertificate(payout.id, origin).catch((e) => console.error("[certificate mail]", e)));
+  const send = type === "payout" ? emailSignedCertificate : emailMoveCertificate;
+  after(() => send(doc.id, origin).catch((e) => console.error("[certificate mail]", e)));
 
   revalidatePath("/", "layout");
   return { ok: true, code: signature.code };

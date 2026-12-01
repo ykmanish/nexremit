@@ -2,10 +2,11 @@ import "server-only";
 import crypto from "node:crypto";
 import { collections, nowStamp } from "./mongo";
 import { mailEnabled, sendMail } from "./mailer";
-import { inviteEmail, otpEmail, signRequestEmail, signedEmail } from "./email-templates";
+import { inviteEmail, moveRequestEmail, moveSignedEmail, otpEmail, signRequestEmail, signedEmail } from "./email-templates";
 import { publicPayout } from "./payouts";
 import { signatureIntact } from "./signing";
-import { buildPayoutReceipt } from "./report/payouts";
+import { buildMoveReceipt, buildPayoutReceipt } from "./report/payouts";
+import { withRunningBalance } from "./volume";
 import { renderPdf } from "./report/pdf";
 
 /*
@@ -129,4 +130,71 @@ export async function emailSignedCertificate(payoutId, origin) {
   if (owner?.email) sends.push(sendMail({ to: owner.email, attachments, replyTo: payout.signature.email, ...signedEmail({ ...common, forOwner: true }) }));
   const results = await Promise.all(sends);
   if (results.every((r) => r.ok)) await payouts.updateOne({ id: payoutId }, { $set: { certificate_emailed_at: nowStamp() } });
+}
+
+/* ───────── Volume movements ───────── */
+
+const CI = { locale: "en", strength: 2 };
+
+/** The investor's volume right after this movement. */
+export async function balanceAfterMove(move) {
+  const { volume_moves } = await collections();
+  const all = await volume_moves
+    .find({ owner_id: move.owner_id, holder_name: move.holder_name }, { collation: CI, projection: { _id: 0, id: 1, kind: 1, amount: 1, date: 1 } })
+    .toArray();
+  return withRunningBalance(all).find((m) => m.id === move.id)?.balance ?? null;
+}
+
+export async function emailMoveRequest({ move, ownerName, origin }) {
+  const mail = moveRequestEmail({
+    name: move.holder_name,
+    ownerName,
+    move,
+    url: `${origin}/sign/${move.sign_token}`,
+    email: move.recipient_email,
+    balanceAfter: await balanceAfterMove(move),
+  });
+  const res = await sendMail({ to: move.recipient_email, ...mail });
+  if (res.ok) {
+    const { volume_moves } = await collections();
+    await volume_moves.updateOne({ id: move.id }, { $set: { sign_emailed_at: nowStamp() } });
+  }
+  return res;
+}
+
+/** The stamped PDF for a movement (also used by the download route). */
+export async function moveReceiptPdf(move, origin) {
+  const { users, members } = await collections();
+  const [owner, member] = await Promise.all([
+    users.findOne({ id: move.owner_id }, { projection: { _id: 0, name: 1, email: 1 } }),
+    move.member_id ? members.findOne({ id: move.member_id }, { projection: { _id: 0, email_verified_at: 1 } }) : null,
+  ]);
+  const ownerName = owner?.name ?? "Nexarrow Remit";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+  const doc = buildMoveReceipt({
+    move: { ...move, email_verified_at: member?.email_verified_at },
+    ownerName,
+    intact: move.signature ? signatureIntact(move, "volume") : null,
+    verifyBase: origin,
+    today,
+    balanceAfter: await balanceAfterMove(move),
+  });
+  const pdf = await renderPdf(doc.html, doc.footer);
+  return { pdf, filename: doc.filename, owner, ownerName, emailVerifiedAt: member?.email_verified_at };
+}
+
+/** After signing a movement: the certificate to the investor and the owner. */
+export async function emailMoveCertificate(moveId, origin) {
+  if (!mailEnabled()) return;
+  const { volume_moves } = await collections();
+  const move = await volume_moves.findOne({ id: moveId }, { projection: { _id: 0 } });
+  if (!move?.signature) return;
+  const { pdf, filename, owner, ownerName, emailVerifiedAt } = await moveReceiptPdf(move, origin);
+  const attachments = [{ filename, content: Buffer.from(pdf), contentType: "application/pdf" }];
+  const verifyUrl = `${origin}/verify/${move.signature.code}`;
+  const common = { ownerName, move, verifyUrl, emailVerifiedAt };
+  const sends = [sendMail({ to: move.signature.email, attachments, ...moveSignedEmail({ ...common, forOwner: false }) })];
+  if (owner?.email) sends.push(sendMail({ to: owner.email, attachments, replyTo: move.signature.email, ...moveSignedEmail({ ...common, forOwner: true }) }));
+  const results = await Promise.all(sends);
+  if (results.every((r) => r.ok)) await volume_moves.updateOne({ id: moveId }, { $set: { certificate_emailed_at: nowStamp() } });
 }

@@ -70,6 +70,11 @@ async function ensureIndexes(db) {
     // Monthly card charges and money sent, added by the people the owner pays.
     db.collection("member_entries").createIndex({ id: 1 }, { unique: true }),
     db.collection("member_entries").createIndex({ owner_id: 1, member_id: 1, month: -1 }),
+    // Investment volume coming in and being returned, each signed by the investor.
+    db.collection("volume_moves").createIndex({ id: 1 }, { unique: true }),
+    db.collection("volume_moves").createIndex({ owner_id: 1, holder_name: 1, date: -1 }),
+    db.collection("volume_moves").createIndex({ sign_token: 1 }, { unique: true, sparse: true }),
+    db.collection("volume_moves").createIndex({ "signature.code": 1 }, { sparse: true }),
   ]);
 }
 
@@ -103,6 +108,7 @@ export async function collections() {
     members: db.collection("members"),
     payouts: db.collection("payouts"),
     member_entries: db.collection("member_entries"),
+    volume_moves: db.collection("volume_moves"),
     counters: db.collection("counters"),
   };
 }

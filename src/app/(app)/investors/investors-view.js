@@ -1,217 +1,182 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CreditCard, Loader2, Pencil, Send, UserRound } from "lucide-react";
-import { setVolume } from "@/app/actions/payouts";
-import { inr, inrCompact, initials } from "@/lib/format";
-import { ENTRY_KINDS, ledgerTotals, monthShortName, monthlyLedger } from "@/lib/ledger";
-import { LedgerTable, VolumeCard, shortDate } from "@/components/ledger";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, StatStrip, buttonClass, cn, inputClass } from "@/components/ui";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { motion } from "motion/react";
+import { ArrowDownLeft, ArrowUpRight, ChevronRight, CreditCard, Hourglass, Loader2, Plus, Send, UserRound } from "lucide-react";
+import { addInvestor } from "@/app/actions/volume";
+import { date, inr, inrCompact, initials } from "@/lib/format";
+import { Badge, Card, CardHeader, EmptyState, Field, Input, StatStrip, buttonClass } from "@/components/ui";
 import { Modal } from "@/components/motion";
-import { Select } from "@/components/select";
+import { DatePicker } from "@/components/date-picker";
 
-function VolumeForm({ person, onDone }) {
+export const investorHref = (name) => `/investors/person?name=${encodeURIComponent(name)}`;
+
+function AddInvestorForm({ today, onDone }) {
+  const router = useRouter();
+  const [day, setDay] = useState(today);
   const [state, action, pending] = useActionState(async (prev, fd) => {
-    const res = await setVolume(prev, fd);
-    if (res?.ok) onDone();
+    const res = await addInvestor(prev, fd);
+    if (res?.ok) {
+      onDone();
+      router.push(investorHref(res.name));
+    }
     return res;
   }, null);
   const errors = state?.errors ?? {};
   return (
     <form action={action} className="flex flex-col gap-4" noValidate>
-      <input type="hidden" name="holder_name" value={person.name} />
-      <Field label="Investment volume" htmlFor="volume" error={errors.volume || errors.holder_name} hint="The total amount this person has invested with you.">
-        <Input id="volume" name="volume" inputMode="decimal" prefix="₹" defaultValue={person.volume ?? ""} autoFocus aria-invalid={Boolean(errors.volume) || undefined} />
+      <Field label="Name" htmlFor="inv_name" error={errors.name}>
+        <Input id="inv_name" name="name" placeholder="Rahul Patil" autoFocus aria-invalid={Boolean(errors.name) || undefined} />
       </Field>
-      <Field label="Note (optional)" htmlFor="volume_note" hint="E.g. “Added ₹2L in December”. Shown to them too.">
-        <input id="volume_note" name="note" className={inputClass} placeholder="Why it changed" />
-      </Field>
-      {state?.message ? <p className="text-[13px] text-bad">{state.message}</p> : null}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="First investment (optional)" htmlFor="inv_amount" error={errors.amount} hint="Recorded as money in.">
+          <Input id="inv_amount" name="amount" inputMode="decimal" prefix="₹" placeholder="0" aria-invalid={Boolean(errors.amount) || undefined} />
+        </Field>
+        <Field label="Date" htmlFor="inv_date" error={errors.date}>
+          <DatePicker id="inv_date" name="date" value={day} onChange={setDay} today={today} max={today} />
+        </Field>
+      </div>
+      <p className="rounded-2xl bg-surface-3 px-4 py-3 text-[13px] text-ink-soft">
+        They don&apos;t need a remittance account. Next you can set up their login so they can sign and add their monthly figures.
+      </p>
       <button type="submit" disabled={pending} className={buttonClass("ink", "lg", "w-full")}>
-        {pending ? <Loader2 size={18} className="animate-spin" /> : null}
-        Save volume
+        {pending ? <Loader2 size={18} className="animate-spin" /> : <Plus size={18} />} Add investor
       </button>
     </form>
   );
 }
 
-function summarize(p) {
-  const rows = monthlyLedger({ payouts: p.payouts, entries: p.entries });
-  return { rows, t: ledgerTotals(rows) };
+function InvestorCard({ p, index }) {
+  const last = p.lastMove;
+  return (
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0, transition: { delay: Math.min(index, 8) * 0.04 } }}>
+      <Link
+        href={investorHref(p.name)}
+        className="group flex h-full flex-col rounded-[22px] border border-line bg-surface p-5 transition-colors hover:border-ink/25"
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-ink font-display text-[14px] text-surface">{initials(p.name)}</span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[16px] text-ink">{p.name}</p>
+            <p className="truncate text-[12px] text-muted">{p.hasLogin ? p.email : "No login yet"}</p>
+          </div>
+          {p.awaiting ? (
+            <Badge tone="warn" icon={Hourglass}>
+              {p.awaiting} to sign
+            </Badge>
+          ) : null}
+        </div>
+
+        <div className="mt-5">
+          <p className="text-[12px] text-muted">Volume</p>
+          <p className="font-display text-[30px] leading-tight tracking-[-0.02em] text-ink tabular">{inr(p.volume)}</p>
+          <p className="mt-1 text-[12px] text-muted tabular">
+            {p.returned ? `${inrCompact(p.invested)} in · ${inrCompact(p.returned)} returned` : p.invested ? `${inrCompact(p.invested)} invested` : "No volume recorded yet"}
+          </p>
+        </div>
+
+        <div className="mt-4 grid grid-cols-3 gap-2 border-t border-line pt-4 text-[12px]">
+          <div>
+            <p className="flex items-center gap-1 text-muted">
+              <Send size={11} /> Sent
+            </p>
+            <p className="mt-0.5 text-[14px] text-info tabular">{inrCompact(p.sent)}</p>
+          </div>
+          <div>
+            <p className="flex items-center gap-1 text-muted">
+              <CreditCard size={11} /> Card
+            </p>
+            <p className="mt-0.5 text-[14px] text-bad tabular">{inrCompact(p.charges)}</p>
+          </div>
+          <div>
+            <p className="text-muted">Paid out</p>
+            <p className="mt-0.5 text-[14px] text-good tabular">{inrCompact(p.paid)}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between text-[12px] text-muted">
+          <span className="flex items-center gap-1.5">
+            {last ? (
+              <>
+                {last.kind === "return" ? <ArrowUpRight size={13} className="text-bad" /> : <ArrowDownLeft size={13} className="text-info" />}
+                {last.kind === "return" ? "Returned" : "In"} {inrCompact(last.amount)} · {date(last.date)}
+              </>
+            ) : (
+              "No movements yet"
+            )}
+          </span>
+          <ChevronRight size={16} className="text-muted transition-transform group-hover:translate-x-0.5" />
+        </div>
+      </Link>
+    </motion.div>
+  );
 }
 
 export function InvestorsView({ people, today }) {
-  const [selected, setSelected] = useState(people[0]?.name ?? "");
   const [modal, setModal] = useState({ open: false, n: 0 });
-  const person = people.find((p) => p.name === selected) ?? people[0];
+  const openAdd = () => setModal((m) => ({ open: true, n: m.n + 1 }));
 
-  if (!people.length) {
-    return (
-      <Card>
-        <EmptyState icon={UserRound} title="No people yet" body="Add a remittance account first. Each account holder shows up here as an investor." />
-      </Card>
-    );
-  }
-
-  const all = people.map((p) => ({ ...p, ...summarize(p) }));
-  const sum = (k) => all.reduce((s, p) => s + p.t[k], 0);
-  const totalVolume = all.reduce((s, p) => s + (p.volume ?? 0), 0);
-  const { rows, t } = summarize(person);
-  const thisMonth = today.slice(0, 7);
-  const recent = [...person.entries].sort((a, b) => b.month.localeCompare(a.month) || b.id - a.id).slice(0, 12);
+  const sum = (k) => people.reduce((s, p) => s + p[k], 0);
+  const awaiting = sum("awaiting");
 
   return (
     <div className="flex flex-col gap-4">
       <Card className="p-0">
-        <CardHeader className="mb-0 px-5 pb-4 pt-5 sm:px-6" title="All investors" hint="Volume you set, plus what each person adds in their portal" />
-        <StatStrip
-          stats={[
-            { label: "Total volume", value: inrCompact(totalVolume), sub: `${all.filter((p) => p.volume != null).length} of ${all.length} set` },
-            { label: "Money sent to you", value: inrCompact(sum("sent")), sub: "Added by them" },
-            { label: "Card charges", value: inrCompact(sum("charges")), sub: "Added by them" },
-            { label: "EMI + profit paid", value: inrCompact(sum("emi") + sum("profit")), sub: "From Payouts" },
-          ]}
-        />
-        <div className="overflow-x-auto px-3 pb-3 sm:px-4">
-          <table className="w-full min-w-[640px] text-[14px]">
-            <thead>
-              <tr className="text-left text-[12px] text-muted">
-                <th className="px-3 pb-2 pt-4 font-normal">Person</th>
-                <th className="px-3 pb-2 pt-4 text-right font-normal">Volume</th>
-                <th className="px-3 pb-2 pt-4 text-right font-normal">Sent to you</th>
-                <th className="px-3 pb-2 pt-4 text-right font-normal">Card charges</th>
-                <th className="px-3 pb-2 pt-4 text-right font-normal">This month sent</th>
-              </tr>
-            </thead>
-            <tbody>
-              {all.map((p) => {
-                const on = p.name === person.name;
-                const month = p.rows.find((r) => r.month === thisMonth);
-                return (
-                  <tr
-                    key={p.name}
-                    onClick={() => setSelected(p.name)}
-                    className={cn("cursor-pointer border-t border-line transition-colors", on ? "bg-lime/25" : "hover:bg-surface-3/60")}
-                  >
-                    <td className="px-3 py-3">
-                      <span className="flex items-center gap-2.5">
-                        <span className="grid size-8 place-items-center rounded-full bg-ink font-display text-[11px] text-surface">{initials(p.name)}</span>
-                        <span className="text-ink">{p.name}</span>
-                        {!p.hasLogin ? <Badge>No login</Badge> : null}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-right text-ink tabular">{p.volume != null ? inr(p.volume) : <span className="text-muted">Not set</span>}</td>
-                    <td className="px-3 py-3 text-right text-info tabular">{inr(p.t.sent)}</td>
-                    <td className="px-3 py-3 text-right text-bad tabular">{inr(p.t.charges)}</td>
-                    <td className="px-3 py-3 text-right text-ink-soft tabular">{inr(month?.sent ?? 0)}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-2">
-        <div className="flex items-center gap-3">
-          <span className="grid size-11 place-items-center rounded-full bg-ink font-display text-[14px] text-surface">{initials(person.name)}</span>
-          <div>
-            <h2 className="font-display text-[24px] leading-tight text-ink">{person.name}</h2>
-            <p className="text-[12px] text-muted">{person.hasLogin ? person.email : "No login yet. Set one up in Payouts so they can add charges and transfers."}</p>
-          </div>
-        </div>
-        <Select
-          value={person.name}
-          onChange={setSelected}
-          aria-label="Person"
-          size="sm"
-          className="w-48"
-          options={people.map((p) => ({ value: p.name, label: p.name }))}
-        />
-      </div>
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <VolumeCard
-          volume={person.volume}
-          updatedAt={person.volumeUpdatedAt}
-          note={person.volumeNote}
-          history={person.volumeHistory}
+        <CardHeader
+          className="mb-0 px-5 pb-4 pt-5 sm:px-6"
+          title="All investors"
+          hint="Tap a card to see that person's volume, records and signatures"
           action={
-            <Button variant={person.volume != null ? "outline" : "primary"} size="sm" onClick={() => setModal((m) => ({ open: true, n: m.n + 1 }))}>
-              <Pencil size={14} /> {person.volume != null ? "Update" : "Set volume"}
-            </Button>
+            <button type="button" onClick={openAdd} className={buttonClass("primary")}>
+              <Plus size={16} /> Add investor
+            </button>
           }
         />
-        <Card className="p-6">
-          <p className="text-[13px] text-muted">From {person.name}&apos;s portal</p>
-          <div className="mt-3 grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-tile-blue px-4 py-3.5 text-tile-blue-fg">
-              <p className="flex items-center gap-1.5 text-[12px] opacity-80">
-                <Send size={13} /> Sent to you
-              </p>
-              <p className="mt-1 font-display text-[22px] tabular">{inr(t.sent)}</p>
-            </div>
-            <div className="rounded-2xl bg-tile-rose px-4 py-3.5 text-tile-rose-fg">
-              <p className="flex items-center gap-1.5 text-[12px] opacity-80">
-                <CreditCard size={13} /> Card charges
-              </p>
-              <p className="mt-1 font-display text-[22px] tabular">{inr(t.charges)}</p>
-            </div>
-            <div className="rounded-2xl bg-surface-3 px-4 py-3.5">
-              <p className="text-[12px] text-muted">EMI paid to them</p>
-              <p className="mt-1 font-display text-[22px] text-ink tabular">{inr(t.emi)}</p>
-            </div>
-            <div className="rounded-2xl bg-tile-mint px-4 py-3.5 text-tile-mint-fg">
-              <p className="text-[12px] opacity-80">Profit paid to them</p>
-              <p className="mt-1 font-display text-[22px] tabular">{inr(t.profit)}</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      <Card className="p-4 sm:p-5">
-        <div className="mb-3 px-1">
-          <h2 className="font-display text-[20px] leading-tight text-ink">Month by month</h2>
-          <p className="text-[13px] text-muted">What {person.name} sent and paid in card charges, next to what you paid them.</p>
-        </div>
-        <LedgerTable rows={rows} sentLabel="Sent to you" emptyBody={`Nothing from ${person.name} yet. Once they add money sent or card charges, it shows here.`} />
+        <StatStrip
+          stats={[
+            { label: "Total volume", value: inrCompact(sum("volume")), sub: `${people.length} investor${people.length === 1 ? "" : "s"}` },
+            { label: "Returned so far", value: inrCompact(sum("returned")), sub: `${inrCompact(sum("invested"))} came in` },
+            { label: "Money sent to you", value: inrCompact(sum("sent")), sub: `${inrCompact(sum("charges"))} card charges` },
+            { label: "Waiting to sign", value: awaiting, sub: awaiting ? "Volume records sent to sign" : "Nothing pending" },
+          ]}
+        />
       </Card>
 
-      {recent.length ? (
-        <Card className="p-4 sm:p-5">
-          <div className="mb-3 px-1">
-            <h2 className="font-display text-[20px] leading-tight text-ink">Latest entries</h2>
-            <p className="text-[13px] text-muted">Added by {person.name}</p>
-          </div>
-          <ul className="flex flex-col gap-2">
-            {recent.map((e) => (
-              <li key={e.id} className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3">
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-xl", e.kind === "transfer" ? "bg-tile-blue text-tile-blue-fg" : "bg-tile-rose text-tile-rose-fg")}>
-                  {e.kind === "transfer" ? <Send size={16} /> : <CreditCard size={16} />}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] text-ink">
-                    {ENTRY_KINDS[e.kind].label} · {monthShortName(e.month)}
-                  </span>
-                  <span className="block truncate text-[12px] text-muted">
-                    {e.note || "No note"} · added {shortDate(`${e.created_at.replace(" ", "T")}Z`)}
-                  </span>
-                </span>
-                <span className="font-display text-[17px] text-ink tabular">{inr(e.amount)}</span>
-              </li>
-            ))}
-          </ul>
+      {people.length ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {people.map((p, i) => (
+            <InvestorCard key={p.name} p={p} index={i} />
+          ))}
+          <button
+            type="button"
+            onClick={openAdd}
+            className="flex min-h-[220px] flex-col items-center justify-center gap-2 rounded-[22px] border border-dashed border-line-strong text-muted transition-colors hover:border-ink/30 hover:text-ink"
+          >
+            <span className="grid size-11 place-items-center rounded-full bg-surface-3">
+              <Plus size={20} />
+            </span>
+            <span className="text-[14px]">Add investor</span>
+          </button>
+        </div>
+      ) : (
+        <Card>
+          <EmptyState
+            icon={UserRound}
+            title="No investors yet"
+            body="Add the people who invest with you to track their volume, returns and signatures."
+            action={
+              <button type="button" onClick={openAdd} className={buttonClass("primary")}>
+                <Plus size={16} /> Add investor
+              </button>
+            }
+          />
         </Card>
-      ) : null}
+      )}
 
-      <Modal
-        open={modal.open}
-        onClose={() => setModal((m) => ({ ...m, open: false }))}
-        title={`Investment volume for ${person.name}`}
-        description="They see this amount and its history in their portal."
-        size="sm"
-      >
-        <VolumeForm key={modal.n} person={person} onDone={() => setModal((m) => ({ ...m, open: false }))} />
+      <Modal open={modal.open} onClose={() => setModal((m) => ({ ...m, open: false }))} title="Add investor" description="Someone who invests with you." size="sm">
+        <AddInvestorForm key={modal.n} today={today} onDone={() => setModal((m) => ({ ...m, open: false }))} />
       </Modal>
     </div>
   );
