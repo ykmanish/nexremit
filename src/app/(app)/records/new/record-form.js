@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
@@ -120,6 +121,8 @@ function Form({ accounts, today, onSaved }) {
 
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await createRecord(prev, fd);
+    if (res?.ok) toast.success("Record saved");
+    else if (res?.message) toast.error(res.message);
     if (res?.ok) onSaved({ inr: num(fd.get("inr_amount")), eur: num(fd.get("eur_received")) });
     return res;
   }, null);

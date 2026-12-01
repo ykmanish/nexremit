@@ -1,18 +1,38 @@
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
+import Link from "next/link";
+import { UserRound } from "lucide-react";
 import { getMemberEntries, getMembers, getPayouts, getVolumeMoves, getWorkspace } from "@/lib/dal";
 import { publicMove, withRunningBalance } from "@/lib/volume";
 import { CardsSkeleton } from "@/components/skeletons";
 import { FadeIn } from "@/components/motion";
 import { InvestorDetail } from "./investor-detail";
+import { Card, EmptyState, buttonClass } from "@/components/ui";
 
 export const metadata = { title: "Investor" };
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 
+/** Shown when the investor was deleted (or never existed), instead of an error page. */
+function Gone() {
+  return (
+    <Card>
+      <EmptyState
+        icon={UserRound}
+        title="This investor isn't here any more"
+        body="They may have just been deleted. Go back to see everyone else."
+        action={
+          <Link href="/investors" className={buttonClass("primary")}>
+            All investors
+          </Link>
+        }
+      />
+    </Card>
+  );
+}
+
 async function Content({ searchParams }) {
   const raw = String((await searchParams)?.name ?? "").trim();
-  if (!raw) notFound();
+  if (!raw) return <Gone />;
   const [{ accounts, today }, payouts, members, entries, moves] = await Promise.all([
     getWorkspace(),
     getPayouts(),
@@ -22,7 +42,7 @@ async function Content({ searchParams }) {
   ]);
   const member = members.find((m) => same(m.holder_name, raw));
   const account = accounts.find((a) => same(a.holder_name, raw));
-  if (!member && !account) notFound();
+  if (!member && !account) return <Gone />;
   const name = member?.holder_name ?? account.holder_name;
 
   // Each movement with the volume right after it, newest first.

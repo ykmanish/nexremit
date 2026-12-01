@@ -20,28 +20,14 @@ import { HORIZONS, project } from "@/lib/projection";
 import { PAYOUT_STATUSES, filterPayouts, payoutTotals } from "@/lib/payouts";
 import { Card, buttonClass, cn, inputClass } from "@/components/ui";
 import { Segmented } from "@/components/motion";
+import { downloadPdf } from "@/lib/download";
 import { Select } from "@/components/select";
 import { DatePicker } from "@/components/date-picker";
 
 const ease = [0.22, 1, 0.36, 1];
 
-/** Fetches a report PDF and saves it with the server's file name. */
-async function downloadReport(filters) {
-  const res = await fetch(`/api/reports?${filtersToParams(filters)}`);
-  if (!res.ok || !res.headers.get("content-type")?.includes("pdf")) {
-    const body = await res.json().catch(() => null);
-    throw new Error(body?.error ?? "Couldn't build the PDF.");
-  }
-  const name = /filename="([^"]+)"/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "nexarrow-remit-report.pdf";
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10_000);
-}
+/** Fetches a report PDF and saves it (with progress and result toasts). */
+const downloadReport = (filters) => downloadPdf(`/api/reports?${filtersToParams(filters)}`);
 
 function Label({ icon: Icon, children }) {
   return (
@@ -193,7 +179,7 @@ function ProjectionCard({ rows, accounts, today, scope, scopeLabel, onDownload, 
 
 /* ───────── Page ───────── */
 
-export function ReportsView({ rows, accounts, today, payouts = [] }) {
+export function ReportsView({ rows, accounts, today, payouts = [], investors = [] }) {
   const [type, setType] = useState("overview");
   const [preset, setPreset] = useState("fy");
   const [custom, setCustom] = useState(() => rangeFor("fy", today));
@@ -204,11 +190,12 @@ export function ReportsView({ rows, accounts, today, payouts = [] }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState("");
 
-  const holders = [...new Set([...accounts.map((a) => a.holder_name), ...payouts.map((p) => p.holder_name)])].sort((a, b) => a.localeCompare(b));
+  const holders = [...new Set([...accounts.map((a) => a.holder_name), ...payouts.map((p) => p.holder_name), ...investors])].sort((a, b) => a.localeCompare(b));
   const holderAccounts = accounts.filter((a) => holder === "all" || a.holder_name === holder);
   const isProjection = type === "projection";
   const isTx = type === "transactions";
   const isPayouts = type === "payouts";
+  const isInvestors = type === "investors";
   const range = isProjection ? { from: null, to: null } : preset === "custom" ? custom : rangeFor(preset, today);
   const filters = {
     type,
@@ -357,7 +344,7 @@ export function ReportsView({ rows, accounts, today, payouts = [] }) {
                 ]}
               />
             </div>
-            {isPayouts ? null : (
+            {isPayouts || isInvestors ? null : (
               <div>
                 <Label icon={ListFilter}>Account</Label>
                 <Select
@@ -408,7 +395,12 @@ export function ReportsView({ rows, accounts, today, payouts = [] }) {
 
         <div className="mt-7 flex flex-wrap items-center justify-between gap-4 border-t border-line pt-5">
           <div className="text-[13px] tabular">
-            {isPayouts ? (
+            {isInvestors ? (
+              <>
+                <p className="text-ink">{holder === "all" ? `All ${holders.length} investors` : holder}</p>
+                <p className="mt-0.5 text-muted">Volume record with signatures, money sent, card charges and payouts</p>
+              </>
+            ) : isPayouts ? (
               <>
                 <p className="text-ink">
                   {paid.count} payout{paid.count === 1 ? "" : "s"} · {inrCompact(paid.total)} paid

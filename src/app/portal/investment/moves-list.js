@@ -37,13 +37,39 @@ function Pdf({ id }) {
   );
 }
 
+function Statement() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={busy}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          await downloadPdf("/api/investors/pdf");
+        } catch {
+          // shown as a toast
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      {busy ? <Loader2 size={14} className="animate-spin" /> : <FileDown size={14} />} Statement
+    </Button>
+  );
+}
+
 /** The investor's volume: now, in, returned, and every movement with its signature. */
 export function MovesList({ moves, ownerName }) {
   const v = volumeTotals(moves);
   return (
     <>
       <Card className="p-6">
-        <p className="text-[13px] text-muted">Your volume with {ownerName}</p>
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-[13px] text-muted">Your volume with {ownerName}</p>
+          <Statement />
+        </div>
         <p className="mt-1 font-display text-[44px] leading-none tracking-[-0.03em] text-ink tabular">{inr(v.balance)}</p>
         <div className="mt-4 flex flex-wrap gap-2 text-[13px]">
           <span className="rounded-full bg-tile-blue px-3 py-1 text-tile-blue-fg tabular">{inr(v.invested)} invested</span>

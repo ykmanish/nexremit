@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Eye, EyeOff, KeyRound, Loader2, Mail, RefreshCw, ShieldCheck } from "lucide-react";
@@ -54,7 +55,10 @@ function CodeStep({ email, onVerified }) {
   const started = useRef(false);
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await verifyCode(prev, fd);
-    if (res?.ok) onVerified();
+    if (res?.ok) {
+      toast.success("Email confirmed");
+      onVerified();
+    }
     return res;
   }, null);
 
@@ -62,6 +66,7 @@ function CodeStep({ email, onVerified }) {
     startSending(async () => {
       const res = await sendCode();
       setMail(res.ok ? { sent: true, error: "" } : { sent: false, error: res.error });
+      if (res.ok) toast.success(`Code sent to ${email}`);
     });
 
   useEffect(() => {

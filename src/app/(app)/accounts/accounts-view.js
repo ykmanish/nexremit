@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Ban, CircleCheck, Landmark, Loader2, Pencil, Plus, Trash2, UserRound } from "lucide-react";
@@ -18,7 +19,10 @@ function AccountForm({ account, holders, onDone }) {
   const [exhausted, setExhausted] = useState(account?.limit_exhausted ? "yes" : "no");
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await saveAccount(prev, fd);
-    if (res?.ok) onDone();
+    if (res?.ok) {
+      toast.success(account?.id ? "Account updated" : "Account added");
+      onDone();
+    } else if (res?.message) toast.error(res.message);
     return res;
   }, null);
   const errors = state?.errors ?? {};
@@ -180,7 +184,12 @@ function AccountCard({ account, onEdit, index }) {
           variant="outline"
           size="sm"
           disabled={pending}
-          onClick={() => startTransition(() => setLimitExhausted(account.id, !account.limit_exhausted))}
+          onClick={() =>
+            startTransition(async () => {
+              await setLimitExhausted(account.id, !account.limit_exhausted);
+              toast.success(account.limit_exhausted ? "Limit available again" : "Marked as exhausted");
+            })
+          }
         >
           {pending ? <Loader2 size={14} className="animate-spin" /> : account.limit_exhausted ? <CircleCheck size={14} /> : <Ban size={14} />}
           {account.limit_exhausted ? "Unmark exhausted" : "Mark exhausted"}
@@ -197,7 +206,10 @@ function AccountCard({ account, onEdit, index }) {
               onClick={() =>
                 startTransition(async () => {
                   const res = await deleteAccount(account.id);
-                  if (!res.ok) setError(res.message);
+                  if (!res.ok) {
+                    setError(res.message);
+                    toast.error(res.message);
+                  } else toast.success(`${account.platform} account deleted`);
                   setConfirm(false);
                 })
               }

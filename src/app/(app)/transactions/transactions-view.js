@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useMemo, useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -56,6 +57,7 @@ function RowActions({ t, onReceive, onProfit, justMarked, onMarked, onUndone, st
             e.stopPropagation();
             startUndo(async () => {
               await reopenRecord(t.id);
+              toast.success("Back in progress");
               onUndone();
             });
           }}

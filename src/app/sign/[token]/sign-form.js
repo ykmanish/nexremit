@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
@@ -111,7 +112,12 @@ function SignaturePad({ onChange, invalid }) {
 export function SignForm({ token, doc, email, defaultName }) {
   const [signature, setSignature] = useState("");
   const [agree, setAgree] = useState(false);
-  const [state, action, pending] = useActionState(signPayout, null);
+  const [state, action, pending] = useActionState(async (prev, fd) => {
+    const res = await signPayout(prev, fd);
+    if (res?.ok) toast.success("Signed. A stamped copy is on its way to your email");
+    else if (res?.message) toast.error(res.message);
+    return res;
+  }, null);
   const errors = state?.errors ?? {};
 
   if (state?.ok) {

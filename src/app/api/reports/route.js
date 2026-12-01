@@ -16,8 +16,8 @@ export async function GET(request) {
 
   const filters = parseFilters(request.nextUrl.searchParams);
   // Payout statements have their own route (signatures, stamps, member access).
-  if (filters.type === "payouts") {
-    const url = new URL("/api/payouts/pdf", appOrigin(request));
+  if (filters.type === "payouts" || filters.type === "investors") {
+    const url = new URL(filters.type === "payouts" ? "/api/payouts/pdf" : "/api/investors/pdf", appOrigin(request));
     for (const k of ["holder", "from", "to", "status"]) if (request.nextUrl.searchParams.get(k)) url.searchParams.set(k, request.nextUrl.searchParams.get(k));
     return Response.redirect(url, 307);
   }

@@ -4,6 +4,8 @@ import { useActionState, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
+import toast from "react-hot-toast";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   ArrowDownLeft,
   ArrowLeft,
@@ -42,7 +44,10 @@ function MoveForm({ name, move, kind: startKind, balance, today, onDone }) {
   const [amount, setAmount] = useState(move?.amount ? String(move.amount) : "");
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await saveMove(prev, fd);
-    if (res?.ok) onDone();
+    if (res?.ok) {
+      toast.success(move?.id ? "Record updated" : kind === "in" ? "Money in recorded" : "Return recorded");
+      onDone();
+    } else if (res?.message) toast.error(res.message);
     return res;
   }, null);
   const errors = state?.errors ?? {};
@@ -114,7 +119,10 @@ function SignLink({ move, link, onClose }) {
   const resend = async () => {
     setMail({ sending: true, error: "" });
     const res = await emailMoveSignLink(move.id);
-    if (res.ok) setCurrent((c) => ({ ...c, emailedAt: res.emailedAt }));
+    if (res.ok) {
+      setCurrent((c) => ({ ...c, emailedAt: res.emailedAt }));
+      toast.success(`Emailed to ${current.email}`);
+    } else toast.error(res.message);
     setMail({ sending: false, error: res.ok ? "" : res.message });
   };
 
@@ -153,7 +161,10 @@ function SignLink({ move, link, onClose }) {
           onClick={() =>
             startTransition(async () => {
               const res = await requestMoveSignature(move.id, { renew: true });
-              if (res.ok) setCurrent(res);
+              if (res.ok) {
+                setCurrent(res);
+                toast.success("New link made; the old one stopped working");
+              } else toast.error(res.message);
             })
           }
         >
@@ -167,6 +178,7 @@ function SignLink({ move, link, onClose }) {
           onClick={() =>
             startTransition(async () => {
               await cancelMoveSignature(move.id);
+              toast.success("Signing request cancelled");
               onClose();
             })
           }
@@ -191,9 +203,14 @@ function MoveRow({ move: m, onEdit, onLink, onNeedLogin, index }) {
     startTransition(async () => {
       setError("");
       const res = await requestMoveSignature(m.id);
-      if (res.ok) onLink(m, res);
-      else if (res.needsLogin) onNeedLogin(res.message);
-      else setError(res.message);
+      if (res.ok) {
+        if (m.status === "draft") toast.success(res.emailedAt ? `Sent to ${res.email} to sign` : "Signing link ready");
+        onLink(m, res);
+      } else if (res.needsLogin) onNeedLogin(res.message);
+      else {
+        setError(res.message);
+        toast.error(res.message);
+      }
     });
 
   const pdf = async () => {
@@ -259,7 +276,10 @@ function MoveRow({ move: m, onEdit, onLink, onNeedLogin, index }) {
                 onClick={() =>
                   startTransition(async () => {
                     const res = await deleteMove(m.id);
-                    if (!res.ok) setError(res.message);
+                    if (!res.ok) {
+                      setError(res.message);
+                      toast.error(res.message);
+                    } else toast.success("Record deleted");
                     setConfirm(false);
                   })
                 }
@@ -294,7 +314,8 @@ export function InvestorDetail({ name, today, hasAccounts, member, moves, entrie
   const [form, setForm] = useState({ open: false, move: null, kind: "in", n: 0 });
   const [link, setLink] = useState({ open: false, move: null, data: null, n: 0 });
   const [login, setLogin] = useState({ open: false, note: "", n: 0 });
-  const [removing, startRemoving] = useTransition();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [error, setError] = useState("");
 
   const v = volumeTotals(moves);
@@ -303,13 +324,15 @@ export function InvestorDetail({ name, today, hasAccounts, member, moves, entrie
   const openForm = (kind, move = null) => setForm((f) => ({ open: true, move, kind, n: f.n + 1 }));
   const openLogin = (note = "") => setLogin((l) => ({ open: true, note, n: l.n + 1 }));
 
-  const remove = () => {
-    if (!confirm(`Delete ${name}?\n\nThis permanently removes their login, ${moves.length} volume record(s), their monthly entries and payout records. It can't be undone.`)) return;
-    startRemoving(async () => {
-      const res = await deletePerson(name);
-      if (res.ok) router.push("/investors");
-      else setError(res.message);
-    });
+  const remove = async () => {
+    const res = await deletePerson(name);
+    if (res.ok) {
+      toast.success(`${name} deleted`);
+      router.replace("/investors");
+    } else {
+      setError(res.message);
+      toast.error(res.message);
+    }
   };
 
   return (
@@ -330,12 +353,28 @@ export function InvestorDetail({ name, today, hasAccounts, member, moves, entrie
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={reporting}
+            onClick={async () => {
+              setReporting(true);
+              try {
+                await downloadPdf(`/api/investors/pdf?holder=${encodeURIComponent(name)}`);
+              } catch {
+                // shown as a toast
+              } finally {
+                setReporting(false);
+              }
+            }}
+          >
+            {reporting ? <Loader2 size={15} className="animate-spin" /> : <FileDown size={15} />} Report
+          </Button>
           <Button variant={member?.has_login ? "outline" : "primary"} onClick={() => openLogin()}>
             <KeyRound size={15} /> {member?.has_login ? "Login" : "Set up login"}
           </Button>
           {!hasAccounts ? (
-            <Button variant="ghost" className="text-muted hover:bg-bad-bg hover:text-bad" disabled={removing} onClick={remove} aria-label={`Delete ${name}`}>
-              {removing ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />} Delete
+            <Button variant="ghost" className="text-muted hover:bg-bad-bg hover:text-bad" onClick={() => setConfirmDelete(true)} aria-label={`Delete ${name}`}>
+              <Trash2 size={15} /> Delete
             </Button>
           ) : null}
         </div>
@@ -435,6 +474,21 @@ export function InvestorDetail({ name, today, hasAccounts, member, moves, entrie
           </ul>
         </Card>
       ) : null}
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onClose={() => setConfirmDelete(false)}
+        title={`Delete ${name}?`}
+        body="This permanently removes them and everything recorded for them. It can't be undone."
+        items={[
+          member?.has_login ? `Their login (${member.email})` : "Their investor record",
+          `${moves.length} volume record${moves.length === 1 ? "" : "s"}${v.signed ? `, ${v.signed} signed` : ""}`,
+          `${entries.length} monthly entr${entries.length === 1 ? "y" : "ies"} (money sent, card charges)`,
+          `${payouts.length} payout record${payouts.length === 1 ? "" : "s"}`,
+        ]}
+        confirmLabel={`Delete ${name}`}
+        onConfirm={remove}
+      />
 
       <Modal
         open={form.open}

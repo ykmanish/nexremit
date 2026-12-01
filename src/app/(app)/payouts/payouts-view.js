@@ -1,5 +1,7 @@
 "use client";
 
+import toast from "react-hot-toast";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { useActionState, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -113,7 +115,10 @@ function PayoutForm({ payout, holders, today, onDone }) {
   const [hasProfit, setHasProfit] = useState(payout ? payout.profit_amount > 0 : false);
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await savePayout(prev, fd);
-    if (res?.ok) onDone();
+    if (res?.ok) {
+      toast.success(payout?.id ? "Payout updated" : "Payout added");
+      onDone();
+    } else if (res?.message) toast.error(res.message);
     return res;
   }, null);
   const errors = state?.errors ?? {};
@@ -215,7 +220,11 @@ function PayoutForm({ payout, holders, today, onDone }) {
 export function MemberForm({ holder, member, onDone }) {
   const [reset, setReset] = useState(false);
   const [copied, copy] = useCopy();
-  const [state, action, pending] = useActionState(saveMember, null);
+  const [state, action, pending] = useActionState(async (prev, fd) => {
+    const res = await saveMember(prev, fd);
+    if (res?.ok) toast.success(res.password ? (res.emailed ? `Login created and emailed to ${res.email}` : "Login created") : "Login saved");
+    return res;
+  }, null);
   const errors = state?.errors ?? {};
 
   if (state?.ok) {
@@ -322,7 +331,10 @@ function LinkPanel({ payout, link, onClose }) {
   const resend = async () => {
     setMailState({ sending: true, error: "" });
     const res = await emailSignLink(payout.id);
-    if (res.ok) setCurrent((c) => ({ ...c, emailedAt: res.emailedAt }));
+    if (res.ok) {
+      setCurrent((c) => ({ ...c, emailedAt: res.emailedAt }));
+      toast.success(`Emailed to ${current.email}`);
+    } else toast.error(res.message);
     setMailState({ sending: false, error: res.ok ? "" : res.message });
   };
   const message = `Hi ${payout.holder_name}, please sign the receipt for ${inr(payout.total)} (${payoutKind(payout)}, ${date(payout.pay_date)}):\n${url}\nLog in with ${current.email}.`;
@@ -364,7 +376,10 @@ function LinkPanel({ payout, link, onClose }) {
           onClick={() =>
             startTransition(async () => {
               const res = await requestSignature(payout.id, { renew: true });
-              if (res.ok) setCurrent(res);
+              if (res.ok) {
+                setCurrent(res);
+                toast.success("New link made; the old one stopped working");
+              } else toast.error(res.message);
             })
           }
         >
@@ -378,6 +393,7 @@ function LinkPanel({ payout, link, onClose }) {
           onClick={() =>
             startTransition(async () => {
               await cancelSignature(payout.id);
+              toast.success("Signing request cancelled");
               onClose();
             })
           }
@@ -401,9 +417,14 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
     startTransition(async () => {
       setError("");
       const res = await requestSignature(p.id);
-      if (res.ok) onLink(p, res);
-      else if (res.needsLogin) onNeedLogin(p.holder_name, res.message);
-      else setError(res.message);
+      if (res.ok) {
+        if (p.status === "draft") toast.success(res.emailedAt ? `Sent to ${res.email} to sign` : "Signing link ready");
+        onLink(p, res);
+      } else if (res.needsLogin) onNeedLogin(p.holder_name, res.message);
+      else {
+        setError(res.message);
+        toast.error(res.message);
+      }
     });
 
   const receipt = async () => {
@@ -483,7 +504,10 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
                 onClick={() =>
                   startTransition(async () => {
                     const res = await deletePayout(p.id);
-                    if (!res.ok) setError(res.message);
+                    if (!res.ok) {
+                      setError(res.message);
+                      toast.error(res.message);
+                    } else toast.success("Payout deleted");
                     setConfirm(false);
                   })
                 }
@@ -519,26 +543,27 @@ function PayoutRow({ payout: p, onEdit, onLink, onNeedLogin, index }) {
 
 function PersonCard({ name, member, payouts, onLogin, hasAccounts }) {
   const [busy, setBusy] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const [deleting, startDeleting] = useTransition();
+  const [dialog, setDialog] = useState(null); // "delete" | "login"
   const [error, setError] = useState("");
   const t = payoutTotals(payouts);
-  const removePerson = () => {
-    const records = `${t.count} payout record${t.count === 1 ? "" : "s"}${t.signed ? ` (${t.signed} signed)` : ""}`;
-    if (!confirm(`Delete ${name} from Payouts?
-
-This permanently removes their login and ${records}. It can't be undone.`)) return;
-    startDeleting(async () => {
-      const res = await deletePerson(name);
-      if (!res.ok) setError(res.message);
-    });
+  const removePerson = async () => {
+    const res = await deletePerson(name);
+    if (res.ok) toast.success(`${name} deleted`);
+    else {
+      setError(res.message);
+      toast.error(res.message);
+    }
+  };
+  const removeLogin = async () => {
+    await removeMemberLogin(name);
+    toast.success(`${name}'s login removed`);
   };
   const statement = async () => {
     setBusy(true);
     try {
       await downloadPdf(`/api/payouts/pdf?holder=${encodeURIComponent(name)}`);
-    } catch (e) {
-      alert(e.message);
+    } catch {
+      // downloadPdf already showed the error as a toast.
     } finally {
       setBusy(false);
     }
@@ -593,15 +618,11 @@ This permanently removes their login and ${records}. It can't be undone.`)) retu
             variant="ghost"
             size="sm"
             className="ml-auto px-2.5 text-muted hover:bg-bad-bg hover:text-bad"
-            disabled={pending}
             title="Remove login"
             aria-label={`Remove ${name}'s login`}
-            onClick={() => {
-              if (confirm(`Remove ${name}'s login? Their email becomes free to use again. Signed records stay.`))
-                startTransition(() => removeMemberLogin(name));
-            }}
+            onClick={() => setDialog("login")}
           >
-            {pending ? <Loader2 size={14} className="animate-spin" /> : <UserX size={14} />}
+            <UserX size={14} />
           </Button>
         ) : null}
         {!hasAccounts ? (
@@ -609,15 +630,35 @@ This permanently removes their login and ${records}. It can't be undone.`)) retu
             variant="ghost"
             size="sm"
             className={cn("px-2.5 text-muted hover:bg-bad-bg hover:text-bad", !member?.has_login && "ml-auto")}
-            disabled={deleting}
             title="Delete from Payouts"
             aria-label={`Delete ${name} from Payouts`}
-            onClick={removePerson}
+            onClick={() => setDialog("delete")}
           >
-            {deleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+            <Trash2 size={14} />
           </Button>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={dialog === "login"}
+        onClose={() => setDialog(null)}
+        title={`Remove ${name}'s login?`}
+        body="They won't be able to log in any more, and their email becomes free to use again. Their signed records stay."
+        confirmLabel="Remove login"
+        onConfirm={removeLogin}
+      />
+      <ConfirmDialog
+        open={dialog === "delete"}
+        onClose={() => setDialog(null)}
+        title={`Delete ${name}?`}
+        body="This permanently removes them and everything recorded for them. It can't be undone."
+        items={[
+          member?.has_login ? `Their login (${member.email})` : "Their record",
+          `${t.count} payout record${t.count === 1 ? "" : "s"}${t.signed ? `, ${t.signed} signed` : ""}`,
+          "Their volume records and monthly entries",
+        ]}
+        confirmLabel={`Delete ${name}`}
+        onConfirm={removePerson}
+      />
       {!hasAccounts ? <p className="mt-2 text-[11.5px] text-muted">No remittance accounts left, so you can delete this person and their records.</p> : null}
       {error ? <p className="mt-2 text-[12px] text-bad">{error}</p> : null}
     </div>

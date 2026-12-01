@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { Loader2, Plus, Trash2 } from "lucide-react";
@@ -16,6 +17,7 @@ function EntryForm({ kind, today, onSaved, ownerFirst }) {
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await addEntry(prev, fd);
     if (res?.ok) {
+      toast.success(kind === "card_charge" ? "Card charge added" : "Money sent added");
       setN((x) => x + 1);
       onSaved?.();
     }
@@ -76,7 +78,13 @@ function EntryRow({ entry }) {
       <span className="font-display text-[17px] text-ink tabular">{inr(entry.amount, { decimals: entry.amount % 1 !== 0 })}</span>
       {confirm ? (
         <span className="flex items-center gap-1">
-          <Button variant="danger" size="sm" disabled={pending} onClick={() => startTransition(() => deleteEntry(entry.id))}>
+          <Button variant="danger" size="sm" disabled={pending} onClick={() =>
+              startTransition(async () => {
+                const res = await deleteEntry(entry.id);
+                if (res?.ok) toast.success("Entry deleted");
+                else toast.error(res?.message ?? "Couldn't delete it.");
+              })
+            }>
             {pending ? <Loader2 size={14} className="animate-spin" /> : null} Delete
           </Button>
           <Button variant="ghost" size="sm" onClick={() => setConfirm(false)}>

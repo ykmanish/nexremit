@@ -8,6 +8,7 @@ export const REPORT_TYPES = [
   { value: "accounts", label: "Accounts", description: "Each person's platforms and ₹10L limits" },
   { value: "projection", label: "Projection", description: "Next week and month from your recent pace" },
   { value: "payouts", label: "Payouts", description: "EMI and profit paid, stamped with signatures" },
+  { value: "investors", label: "Investors", description: "Volume, returns, money sent and card charges" },
 ];
 
 export const RANGE_PRESETS = [

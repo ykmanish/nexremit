@@ -1,5 +1,6 @@
 "use client";
 
+import toast from "react-hot-toast";
 import { useActionState, useState, useTransition } from "react";
 import { motion } from "motion/react";
 import {
@@ -176,7 +177,10 @@ export function CloseMenu({ tx, size = "sm", className, onMarked, onProfit, labe
         onSelect={() =>
           startTransition(async () => {
             const res = await markTdsOnly(tx.id);
-            if (res?.ok) onMarked?.(tx);
+            if (res?.ok) {
+              toast.success("Marked as TDS only");
+              onMarked?.(tx);
+            } else toast.error(res?.message ?? "Couldn't mark it.");
           })
         }
       >
@@ -195,7 +199,10 @@ export function ProfitDialog({ tx, today, open, onClose }) {
   const [profit, setProfit] = useState("");
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await recordProfit(prev, fd);
-    if (res?.ok) onClose?.();
+    if (res?.ok) {
+      toast.success("Profit recorded");
+      onClose?.();
+    } else if (res?.message) toast.error(res.message);
     return res;
   }, null);
   const errors = state?.errors ?? {};
@@ -267,7 +274,10 @@ export function ReceiveDialog({ tx, today, open, onClose, onDone }) {
   const [sell, setSell] = useState("");
   const [state, action, pending] = useActionState(async (prev, fd) => {
     const res = await completeRecord(prev, fd);
-    if (res?.ok) (onDone ?? onClose)?.();
+    if (res?.ok) {
+      toast.success("Marked received");
+      (onDone ?? onClose)?.();
+    } else if (res?.message) toast.error(res.message);
     return res;
   }, null);
   const errors = state?.errors ?? {};
@@ -449,6 +459,7 @@ export function RecordDetail({ tx, open, onClose, onReceive, onProfit }) {
                 onClick={() =>
                   startTransition(async () => {
                     await deleteRecord(tx.id);
+                    toast.success("Record deleted");
                     close();
                   })
                 }
@@ -481,6 +492,7 @@ export function RecordDetail({ tx, open, onClose, onReceive, onProfit }) {
                   onClick={() =>
                     startTransition(async () => {
                       await reopenRecord(tx.id);
+                      toast.success("Moved back to in progress");
                       // A TDS-marked record stays open here so you can see it's back in progress.
                       if (c.completed) close();
                     })

@@ -38,9 +38,9 @@ const STATUS_PILL = {
   draft: `<span class="pill grey">Not sent</span>`,
 };
 
-const stampDate = (iso) => dateLong(String(iso).slice(0, 10)).toUpperCase();
+export const stampDate = (iso) => dateLong(String(iso).slice(0, 10)).toUpperCase();
 /** Calendar day in India for a timestamp, e.g. a signature made at 00:05 IST. */
-const istDay = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
+export const istDay = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(iso));
 
 /**
  * Round rubber stamp. Green "SIGNED & VERIFIED" with the signing date, or an
@@ -62,15 +62,15 @@ export function stampSvg({ signed, date, size = 132 }) {
 </svg></span>`;
 }
 
-function shell(title, body) {
+export function shell(title, body) {
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)} · Nexarrow Remit</title><style>${fonts()}${CSS}${EXTRA_CSS}</style></head><body>${body}</body></html>`;
 }
 
-function footer(label) {
+export function footer(label) {
   return `<div style="width:100%;padding:0 13mm;display:flex;justify-content:space-between;font-family:Aeonik,Manrope,Helvetica,Arial,sans-serif;font-size:8.5px;color:#8a8a8a;-webkit-print-color-adjust:exact;"><style>${fonts()}</style><span>Nexarrow Remit · ${esc(label)}</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>`;
 }
 
-function topBar(crumb, tag, section = "Payouts") {
+export function topBar(crumb, tag, section = "Payouts") {
   return `<header class="top">
   <span class="brand">${MARK}<span>Nexarrow Remit</span></span>
   <span class="crumbs"><span>${esc(section)} · ${esc(crumb)}</span></span>
@@ -90,7 +90,7 @@ const istTime = new Intl.DateTimeFormat("en-IN", {
 });
 export const signedAtLabel = (iso) => `${istTime.format(new Date(iso))} IST`;
 
-const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+export const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function signatureBlock(p, { intact, verifyBase }) {
   const sig = p.signature;
