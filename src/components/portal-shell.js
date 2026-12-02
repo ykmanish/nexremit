@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { CreditCard, HandCoins, KeyRound, LayoutDashboard, Menu as MenuIcon, PiggyBank, Send, X } from "lucide-react";
+import { CreditCard, HandCoins, KeyRound, LayoutDashboard, Menu as MenuIcon, PiggyBank, Send, Signature, X } from "lucide-react";
 import { Logo } from "@/components/brand";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { LiveUpdates } from "@/components/live-updates";
@@ -17,6 +17,7 @@ export const PORTAL_NAV = [
   { href: "/portal/investment", label: "Investment", icon: PiggyBank },
   { href: "/portal/charges", label: "Card charges", icon: CreditCard },
   { href: "/portal/sent", label: "Money sent", icon: Send },
+  { href: "/portal/signature", label: "My signature", icon: Signature },
   { href: "/portal/password", label: "Password", icon: KeyRound },
 ];
 

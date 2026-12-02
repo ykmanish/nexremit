@@ -57,6 +57,12 @@ export const getMemberPayouts = cache(async (member) => {
     .toArray();
 });
 
+/** The person's saved signature ({ image, saved_at }), or null. */
+export const getSavedSignature = cache(async (memberId) => {
+  const { member_signatures } = await collections();
+  return member_signatures.findOne({ member_id: memberId }, { projection: { _id: 0, image: 1, saved_at: 1 } });
+});
+
 export const getOwnerName = cache(async (ownerId) => {
   const { users } = await collections();
   const u = await users.findOne({ id: ownerId }, { projection: { _id: 0, name: 1 } });

@@ -75,6 +75,8 @@ async function ensureIndexes(db) {
     db.collection("volume_moves").createIndex({ owner_id: 1, holder_name: 1, date: -1 }),
     db.collection("volume_moves").createIndex({ sign_token: 1 }, { unique: true, sparse: true }),
     db.collection("volume_moves").createIndex({ "signature.code": 1 }, { sparse: true }),
+    // A person's saved signature, reused on every document they sign.
+    db.collection("member_signatures").createIndex({ member_id: 1 }, { unique: true }),
   ]);
 }
 
@@ -109,6 +111,7 @@ export async function collections() {
     payouts: db.collection("payouts"),
     member_entries: db.collection("member_entries"),
     volume_moves: db.collection("volume_moves"),
+    member_signatures: db.collection("member_signatures"),
     counters: db.collection("counters"),
   };
 }

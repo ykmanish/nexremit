@@ -7,9 +7,9 @@ import { revalidatePath } from "next/cache";
 import { notifyChange } from "@/lib/live";
 import { collections, nextId, nowStamp } from "@/lib/mongo";
 import { isEntryKind, isMonth } from "@/lib/ledger";
-import { currentMember } from "@/lib/portal";
+import { currentMember, getSavedSignature } from "@/lib/portal";
 import { deleteSession } from "@/lib/session";
-import { makeSignature } from "@/lib/signing";
+import { makeSignature, sha256, signatureImageProblem } from "@/lib/signing";
 import { safeNext } from "@/lib/next-path";
 import { after } from "next/server";
 import { checkLoginCode, emailMoveCertificate, emailSignedCertificate, otpRequired, passwordUnlocked, sendLoginCode } from "@/lib/notify";
@@ -89,15 +89,24 @@ export async function signPayout(prevState, formData) {
   if (member.must_change_password) redirect(`/portal/password?next=${encodeURIComponent(`/sign/${token}`)}`);
 
   const name = String(formData.get("name") ?? "").trim().replace(/\s+/g, " ").slice(0, 80);
-  const image = String(formData.get("signature") ?? "");
   const agreed = formData.get("agree") === "yes";
+  // "saved": the signature this person saved earlier, read here (never sent by the browser).
+  const useSaved = formData.get("signature_source") === "saved";
+  const saveForLater = !useSaved && formData.get("save_signature") === "yes";
+  let image = String(formData.get("signature") ?? "");
 
   const errors = {};
   if (name.length < 2) errors.name = "Type your full name.";
-  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image) || image.length < 800) errors.signature = "Draw your signature in the box.";
-  else if (image.length > 400_000) errors.signature = "That signature is too large. Clear it and sign again.";
+  if (useSaved) {
+    const saved = await getSavedSignature(member.id);
+    if (saved?.image) image = saved.image;
+    else errors.signature = "Your saved signature was removed. Draw your signature instead.";
+  } else {
+    const problem = signatureImageProblem(image);
+    if (problem) errors.signature = problem;
+  }
   if (!agreed) errors.agree = "Tick the box to confirm.";
-  if (Object.keys(errors).length) return { errors };
+  if (Object.keys(errors).length) return { errors, noSaved: useSaved && Boolean(errors.signature) };
 
   const { payouts, volume_moves } = await collections();
   let type = "payout";
@@ -121,6 +130,7 @@ export async function signPayout(prevState, formData) {
   // The token check in the filter makes a double submit sign only once.
   const res = await store.updateOne({ id: doc.id, sign_token: token, signature: { $exists: false } }, { $set: { signature, signed_at: nowStamp() } });
   if (!res.modifiedCount) return { message: "This is already signed." };
+  if (saveForLater) await storeSignature(member, image);
 
   // The stamped certificate goes to both parties once the response is sent.
   const origin = await requestOrigin();
@@ -129,7 +139,44 @@ export async function signPayout(prevState, formData) {
 
   revalidatePath("/", "layout");
   notifyChange(member.owner_id);
-  return { ok: true, code: signature.code };
+  return { ok: true, code: signature.code, savedSignature: saveForLater };
+}
+
+/* ───────── Saved signature ───────── */
+
+async function storeSignature(member, image) {
+  const { member_signatures } = await collections();
+  await member_signatures.updateOne(
+    { member_id: member.id },
+    {
+      $set: { owner_id: member.owner_id, image, image_sha256: sha256(image), saved_at: new Date().toISOString() },
+      $setOnInsert: { member_id: member.id },
+    },
+    { upsert: true },
+  );
+}
+
+/** Saves (or replaces) the signed-in person's signature for their next documents. */
+export async function saveSignature(prevState, formData) {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  if (member.must_change_password) redirect("/portal/password?next=/portal/signature");
+  const image = String(formData.get("signature") ?? "");
+  const problem = signatureImageProblem(image);
+  if (problem) return { errors: { signature: problem } };
+  await storeSignature(member, image);
+  revalidatePath("/portal/signature");
+  return { ok: true, at: Date.now() };
+}
+
+/** Forgets the saved signature. Documents already signed keep their own copy. */
+export async function deleteSignature() {
+  const member = await currentMember();
+  if (!member) redirect("/login");
+  const { member_signatures } = await collections();
+  await member_signatures.deleteOne({ member_id: member.id });
+  revalidatePath("/portal/signature");
+  return { ok: true };
 }
 
 export async function memberLogout() {

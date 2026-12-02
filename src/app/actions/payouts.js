@@ -252,8 +252,10 @@ export async function deletePerson(holderName) {
   if (stillHasAccounts) {
     return { ok: false, message: `Delete ${name}'s remittance accounts first.` };
   }
-  const { member_entries, volume_moves } = await collections();
+  const { member_entries, volume_moves, member_signatures } = await collections();
   await volume_moves.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI });
+  const memberIds = await members.distinct("id", { owner_id: userId, holder_name: name }, { collation: CI });
+  if (memberIds.length) await member_signatures.deleteMany({ owner_id: userId, member_id: { $in: memberIds } });
   const [p, , m] = await Promise.all([
     payouts.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),
     member_entries.deleteMany({ owner_id: userId, holder_name: name }, { collation: CI }),

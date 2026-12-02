@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { CircleAlert, ShieldCheck } from "lucide-react";
 import { collections } from "@/lib/mongo";
-import { getOwnerName, isOwnerSession, requireMember } from "@/lib/portal";
+import { getOwnerName, getSavedSignature, isOwnerSession, requireMember } from "@/lib/portal";
 import { payoutKind, publicPayout } from "@/lib/payouts";
 import { MOVE_KINDS } from "@/lib/volume";
 import { balanceAfterMove } from "@/lib/notify";
@@ -121,7 +121,8 @@ async function Content({ params }) {
       />
     );
   }
-  return <SignForm token={token} doc={doc} email={member.email} defaultName={member.holder_name} />;
+  const saved = await getSavedSignature(member.id);
+  return <SignForm token={token} doc={doc} email={member.email} defaultName={member.holder_name} saved={saved} />;
 }
 
 export default function SignPage({ params }) {

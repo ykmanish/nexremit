@@ -34,6 +34,13 @@ export function tempPassword() {
 
 export const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 
+/** Why a drawn signature (PNG data URL) can't be used, or null when it's fine. */
+export function signatureImageProblem(image) {
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image) || image.length < 800) return "Draw your signature in the box.";
+  if (image.length > 400_000) return "That signature is too large. Clear it and sign again.";
+  return null;
+}
+
 /** The fields a signature covers, in a fixed order. `type` is "payout" or "volume". */
 function canonical(doc, sig, type = "payout") {
   const signer = [sig.member_id, sig.email, sig.name, sig.at, sig.image_sha256];

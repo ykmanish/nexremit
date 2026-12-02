@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "seed:demo": "node --env-file=.env.local scripts/seed-demo.mjs",
+    "seed:portal-demo": "node --env-file=.env.local scripts/seed-portal-demo.mjs",
     "migrate:mongo": "node --env-file=.env.local scripts/migrate-sqlite-to-mongo.mjs"
   },
   "dependencies": {
